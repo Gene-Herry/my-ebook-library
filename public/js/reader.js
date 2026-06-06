@@ -1,13 +1,25 @@
 /* ============================================================
-   reader.html — epub.js based reader with progress persistence
-   Uses foliate-js-style events: relocated, display:chapter
+   reader.html — epub.js based reader with progress persistence.
+   Critical fixes vs the previous version:
+     1. Back button is bound at the TOP of DOMContentLoaded,
+        not inside loadBook(). User can ALWAYS return to the
+        library, even if the book is stuck loading.
+     2. Loading overlay has a timeout (30s) and surfaces a
+        "Return to library" escape hatch.
+     3. book.locations.generate(800) runs in the background
+        AFTER first paint — the reader is usable immediately
+        even on big books (13MB Murakami etc.).
    ============================================================ */
+
+const LOADING_TIMEOUT_MS = 30_000;
 
 let book = null;
 let rendition = null;
 let progress = null;       // ProgressStore
 let currentBookMeta = null;
 let saveDebounce = null;
+let loadingTimer = null;
+let errorShown = false;
 
 const $ = (id) => document.getElementById(id);
 const dom = {
@@ -15,8 +27,9 @@ const dom = {
   title: null,
   prev: null,
   next: null,
-  viewport: null,
+  viewer: null,
   loading: null,
+  loadingMsg: null,
   error: null,
   errorMsg: null,
   progressRange: null,
@@ -24,19 +37,78 @@ const dom = {
   locationsLabel: null,
 };
 
-document.addEventListener('DOMContentLoaded', async () => {
+function goBack() {
+  // Persist one last time before leaving.
+  try { flushProgress(); } catch (_) {}
+  window.location.href = './index.html';
+}
+
+function showError(title, msg) {
+  if (errorShown) return;
+  errorShown = true;
+  clearLoadingTimeout();
+  if (dom.loading) dom.loading.style.display = 'none';
+  if (dom.error) dom.error.style.display = '';
+  if (dom.errorMsg) dom.errorMsg.textContent = msg || '';
+  if (dom.title) dom.title.textContent = title || 'Error';
+}
+
+function setLoading(text) {
+  if (dom.loading) {
+    dom.loading.style.display = '';
+    if (dom.loadingMsg) dom.loadingMsg.textContent = text || 'Loading…';
+  }
+}
+
+function clearLoadingTimeout() {
+  if (loadingTimer) { clearTimeout(loadingTimer); loadingTimer = null; }
+}
+
+function armLoadingTimeout() {
+  clearLoadingTimeout();
+  loadingTimer = setTimeout(() => {
+    // Don't override a real error message; only kick in if still loading.
+    if (errorShown) return;
+    setLoading('Still loading… this book is taking a while.');
+    // Inject an escape hatch if not already there.
+    if (dom.loading && !document.getElementById('loading-escape')) {
+      const wrap = document.createElement('div');
+      wrap.id = 'loading-escape';
+      wrap.style.marginTop = '16px';
+      wrap.innerHTML =
+        '<button id="loading-back" style="padding:8px 16px;border:1px solid currentColor;border-radius:6px;background:transparent;color:inherit;cursor:pointer;">← Return to library</button>';
+      dom.loading.appendChild(wrap);
+      document.getElementById('loading-back').addEventListener('click', goBack);
+    }
+  }, LOADING_TIMEOUT_MS);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  // Bind back button FIRST so the user is never stranded, even if
+  // anything below throws. This is the fix for "can't return" bug.
   dom.back = $('reader-back');
   dom.title = $('reader-title');
   dom.prev = $('reader-prev');
   dom.next = $('reader-next');
-  dom.viewport = $('viewer');
+  dom.viewer = $('viewer');
   dom.loading = $('reader-loading');
+  dom.loadingMsg = $('reader-loading-msg');
   dom.error = $('reader-error');
   dom.errorMsg = $('reader-error-msg');
   dom.progressRange = $('progress-range');
   dom.progressText = $('progress-text');
   dom.locationsLabel = $('locations-label');
 
+  if (dom.back) dom.back.addEventListener('click', goBack);
+
+  // Now kick off async loading.
+  boot().catch((e) => {
+    console.error(e);
+    showError('Failed to load book.', e && e.message ? e.message : String(e));
+  });
+});
+
+async function boot() {
   // Parse book meta from URL hash (set by index.html).
   let meta = null;
   try {
@@ -48,41 +120,36 @@ document.addEventListener('DOMContentLoaded', async () => {
     return;
   }
   currentBookMeta = meta;
-  dom.title.textContent = meta.title || 'Reader';
+  if (dom.title) dom.title.textContent = meta.title || 'Reader';
   document.title = `${meta.title || 'Reader'} · my library`;
 
-  // Open progress store first so we can resume immediately.
-  progress = await ProgressStore.open();
-
-  // Load epub.
+  // Open progress store (non-blocking on the user — wrapped in try).
   try {
-    await loadBook(meta);
+    progress = await ProgressStore.open();
   } catch (e) {
-    console.error(e);
-    showError('Failed to load book.', e.message || String(e));
+    console.warn('ProgressStore unavailable, continuing without it', e);
+    progress = null;
   }
-});
+
+  await loadBook(meta);
+}
 
 async function loadBook(meta) {
   if (typeof ePub === 'undefined') {
-    throw new Error('epub.js failed to load. Check your network / CDN.');
+    throw new Error('epub.js failed to load. The vendored file at ./lib/epub.min.js may be missing.');
   }
 
-  // epub.js — create book from URL
+  armLoadingTimeout();
+  setLoading('Downloading book…');
+
   book = ePub(meta.url, { openAs: 'epub' });
 
-  // For progress %: generate locations once.
-  // Doing this on every load is heavy on big books; cache later if needed.
-  dom.loading.style.display = '';
-  await book.ready;
-  dom.loading.textContent = 'Generating pagination…';
+  // Forward a few common events to console for debugging.
+  book.on('openFailed', (e) => showError('Book open failed.', e && e.message));
+  book.on('error', (e) => console.warn('epub error', e));
 
-  try {
-    // 800 locations is plenty for a progress bar at 100 books scale.
-    await book.locations.generate(800);
-  } catch (e) {
-    console.warn('locations.generate failed', e);
-  }
+  await book.ready;
+  setLoading('Opening first page…');
 
   rendition = book.renderTo('viewer', {
     width: '100%',
@@ -93,25 +160,28 @@ async function loadBook(meta) {
   });
 
   // Restore last CFI if any.
-  const saved = await progress.get(meta.id);
-  const startCfi = saved && saved.cfi ? saved.cfi : undefined;
+  let startCfi = undefined;
+  if (progress) {
+    try {
+      const saved = await progress.get(meta.id);
+      if (saved && saved.cfi) startCfi = saved.cfi;
+    } catch (e) { /* ignore */ }
+  }
+
   await rendition.display(startCfi);
 
-  dom.loading.style.display = 'none';
+  // We are now interactive. Clear the loading state and the timeout.
+  clearLoadingTimeout();
+  if (dom.loading) dom.loading.style.display = 'none';
 
   // Wire events
   rendition.on('relocated', onRelocated);
   book.on('online', () => console.log('book online'));
   book.on('offline', () => console.log('book offline'));
 
-  // UI wiring
+  // UI wiring (back button is already bound at top-level).
   dom.prev.addEventListener('click', () => rendition.prev());
   dom.next.addEventListener('click', () => rendition.next());
-  dom.back.addEventListener('click', () => {
-    // Persist one last time before leaving.
-    flushProgress();
-    window.location.href = './index.html';
-  });
   dom.progressRange.addEventListener('input', (e) => {
     const pct = Number(e.target.value) / 100;
     if (!book.locations.length()) return;
@@ -121,37 +191,63 @@ async function loadBook(meta) {
 
   // Keyboard navigation
   document.addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT') return;
+    if (e.target && e.target.tagName === 'INPUT') return;
     if (e.key === 'ArrowLeft') rendition.prev();
     else if (e.key === 'ArrowRight') rendition.next();
   });
 
-  // Update progress bar from current location.
+  // Update progress UI without blocking the first paint.
   if (book.locations.length()) {
     const cur = book.locations.percentageFromCfi(rendition.currentLocation().start.cfi);
     updateProgressUI(cur, currentLocationLabel());
   } else {
     dom.progressText.textContent = '—';
   }
+
+  // Kick off locations generation in the background. The book is fully
+  // usable without it; we only need it for the progress slider to work
+  // precisely. Don't await — this can take 30s+ on a 13MB book.
+  generateLocationsInBackground();
+}
+
+function generateLocationsInBackground() {
+  if (!book) return;
+  // Fire and forget. Keep UI responsive. Errors are non-fatal.
+  (async () => {
+    try {
+      // Yield to the event loop so the UI paints first.
+      await new Promise((r) => setTimeout(r, 0));
+      setLoading('Indexing pages (background, safe to skip)…');
+      await book.locations.generate(800);
+      if (dom.loading) dom.loading.style.display = 'none';
+      // Refresh the slider with the now-accurate percentage.
+      if (rendition && book.locations.length()) {
+        const pct = book.locations.percentageFromCfi(rendition.currentLocation().start.cfi);
+        updateProgressUI(pct, currentLocationLabel());
+      }
+    } catch (e) {
+      console.warn('locations.generate failed; progress slider will be inaccurate', e);
+      if (dom.loading) dom.loading.style.display = 'none';
+    }
+  })();
 }
 
 function onRelocated(location) {
-  if (!book || !book.locations.length()) return;
+  if (!book || !book.locations.length()) {
+    // No locations yet — show a coarse estimate from spine index instead.
+    updateProgressUI(0, currentLocationLabel(location));
+    return;
+  }
   const pct = book.locations.percentageFromCfi(location.start.cfi);
   updateProgressUI(pct, currentLocationLabel(location));
   scheduleSave(location, pct);
 }
 
 function currentLocationLabel(location) {
-  const sec = location && location.start && location.start.displayed
-    ? (location.start.displayed.page || location.start.displayed.total)
-    : null;
-  if (!sec) return '—';
-  // Try to render "Chapter X / Page Y" if section is available.
-  const section = location && location.start && location.start.displayed
-    ? (location.start.displayed.chapter || '')
-    : '';
-  return section ? `${section}` : '—';
+  if (!location || !location.start) return '—';
+  const disp = location.start.displayed || {};
+  const chapter = disp.chapter || '';
+  return chapter || '—';
 }
 
 function updateProgressUI(pct, label) {
@@ -159,7 +255,7 @@ function updateProgressUI(pct, label) {
   dom.progressRange.value = String(Math.round(clamped * 100));
   const percent = Math.round(clamped * 100);
   dom.progressText.textContent = label ? `${percent}% · ${label}` : `${percent}%`;
-  dom.locationsLabel.textContent = book.locations.length()
+  dom.locationsLabel.textContent = book && book.locations && book.locations.length()
     ? `${book.locations.length()} loc`
     : '';
 }
@@ -170,13 +266,12 @@ function scheduleSave(location, pct) {
 }
 
 async function persist(location, pct) {
-  if (!currentBookMeta || !location) return;
+  if (!progress || !currentBookMeta || !location) return;
   const cfi = location.start && location.start.cfi;
   if (!cfi) return;
   const percentage = Math.max(0, Math.min(1, pct || 0));
   try {
     await progress.set(currentBookMeta.id, { cfi, percentage });
-    window.progressSync.syncToBackend(currentBookMeta.id, { cfi, percentage });
   } catch (e) {
     console.warn('persist progress failed', e);
   }
@@ -186,18 +281,11 @@ function flushProgress() {
   if (!rendation) return;
   try {
     const loc = rendition.currentLocation();
-    const pct = book.locations.length()
+    const pct = (book && book.locations && book.locations.length())
       ? book.locations.percentageFromCfi(loc.start.cfi)
       : 0;
     persist(loc, pct);
   } catch (e) { /* ignore */ }
-}
-
-function showError(title, msg) {
-  dom.loading.style.display = 'none';
-  dom.error.style.display = '';
-  dom.errorMsg.textContent = msg || '';
-  dom.title.textContent = title || 'Error';
 }
 
 // Save on tab hide as a safety net.

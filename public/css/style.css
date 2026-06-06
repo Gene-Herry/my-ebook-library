@@ -324,10 +324,15 @@ a { color: inherit; text-decoration: none; }
   position: absolute;
   inset: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 12px;
   color: var(--text-dim);
+  text-align: center;
+  padding: 24px;
 }
+.reader-loading button { font-size: 14px; }
 
 .reader-error {
   position: absolute;

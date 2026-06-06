@@ -4,6 +4,7 @@
   "private": true,
   "description": "Personal ebook library on Cloudflare Pages + R2. Calibre-style browser reader, no upload port.",
   "scripts": {
+    "postinstall": "node scripts/sync-vendor.js",
     "build": "node scripts/build-index.js",
     "build:watch": "node scripts/build-index.js --watch",
     "dev": "node scripts/build-index.js && npx wrangler pages dev public --d1= --port 8788",
@@ -12,6 +13,7 @@
   },
   "dependencies": {
     "epub2": "^3.0.2",
+    "epubjs": "0.3.93",
     "fast-glob": "^3.3.2",
     "sharp": "^0.33.5"
   },

@@ -7,8 +7,8 @@
   <link rel="stylesheet" href="./css/style.css" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📖</text></svg>" />
 
-  <!-- epub.js: stable, well-known, works as a UMD bundle from any CDN. -->
-  <script src="https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js"></script>
+  <!-- epub.js: vendored locally to avoid CDN flakiness (esp. GFW). -->
+  <script src="./lib/epub.min.js"></script>
 </head>
 <body>
   <div class="reader-shell">
@@ -21,7 +21,9 @@
 
     <div class="reader-area">
       <div id="viewer" class="reader-viewport"></div>
-      <div id="reader-loading" class="reader-loading">Loading book…</div>
+      <div id="reader-loading" class="reader-loading">
+        <div id="reader-loading-msg">Loading book…</div>
+      </div>
       <div id="reader-error" class="reader-error" style="display:none;">
         <h2>⚠️ Could not open book</h2>
         <p id="reader-error-msg"></p>

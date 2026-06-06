@@ -151,6 +151,16 @@ Or just `git push` if you used the Git integration — Pages rebuilds on every c
 
 No changes to `reader.js` or `app.js` needed.
 
+### 7.1 — Disabling Pages Functions entirely (no Workers CPU at all)
+
+If you don't need the sync API yet, you can remove it to ensure zero Pages Functions invocations and zero Workers CPU usage:
+
+```bash
+rm -rf functions/
+```
+
+The site will deploy as pure static. Re-add `functions/api/progress.js` later when you're ready to wire up the backend — the frontend `progress.js` already handles its absence gracefully (falls back to IndexedDB only).
+
 ## License
 
 MIT. Uses:
