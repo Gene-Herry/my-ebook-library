@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reader · My Library</title>
+  <link rel="stylesheet" href="./css/style.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📖</text></svg>" />
+
+  <!-- epub.js: stable, well-known, works as a UMD bundle from any CDN. -->
+  <script src="https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js"></script>
+</head>
+<body>
+  <div class="reader-shell">
+    <div class="reader-topbar">
+      <button id="reader-back" title="Back to library (←)">← Library</button>
+      <div id="reader-title" class="reader-title">Loading…</div>
+      <button id="reader-prev" title="Previous page (←)">◀</button>
+      <button id="reader-next" title="Next page (→)">▶</button>
+    </div>
+
+    <div class="reader-area">
+      <div id="viewer" class="reader-viewport"></div>
+      <div id="reader-loading" class="reader-loading">Loading book…</div>
+      <div id="reader-error" class="reader-error" style="display:none;">
+        <h2>⚠️ Could not open book</h2>
+        <p id="reader-error-msg"></p>
+        <p><a href="./index.html">← Back to library</a></p>
+      </div>
+    </div>
+
+    <div class="reader-bottombar">
+      <div class="reader-progress">
+        <input id="progress-range" type="range" min="0" max="100" value="0" step="1" aria-label="Reading progress" />
+        <div id="progress-text" class="reader-progress-text">0%</div>
+        <div id="locations-label" class="reader-progress-text" style="min-width:auto;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./js/progress.js"></script>
+  <script src="./js/reader.js"></script>
+</body>
+</html>

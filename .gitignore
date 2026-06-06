@@ -1,0 +1,33 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# build output
+dist/
+build/
+out/
+
+# wrangler
+.wrangler/
+.dev.vars
+
+# data
+books-source/
+# public/data/covers/ and books.json ARE committed (needed for Pages deployment)
+
+# epub source files (large binaries — stored on R2, not in git)
+books/*.epub
+
+# misc
+.DS_Store
+*.log
+.env
+.env.local
+.env.*.local
+
+# editor
+.vscode/
+.idea/
+*.swp
+*.swo

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Library</title>
+  <link rel="stylesheet" href="./css/style.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📚</text></svg>" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="app-title">
+      <span class="app-title-icon">📖</span>
+      <span>My Library</span>
+    </div>
+    <div class="search-box">
+      <input id="search-input" type="search" placeholder="Search title, author, tag…" aria-label="Search" />
+    </div>
+    <div id="stats" class="app-stats" aria-live="polite"></div>
+  </header>
+
+  <nav class="filter-bar" style="padding: 10px 24px 0; max-width: 1400px; margin: 0 auto;">
+    <div id="filter-authors" class="filter-bar" aria-label="Filter by author"></div>
+  </nav>
+  <nav class="filter-bar" style="padding: 6px 24px 0; max-width: 1400px; margin: 0 auto;">
+    <div id="filter-tags" class="filter-bar" aria-label="Filter by tag"></div>
+  </nav>
+
+  <main class="main">
+    <div id="book-grid" class="book-grid" role="list"></div>
+    <div id="book-empty" class="book-empty" style="display:none;"></div>
+  </main>
+
+  <!-- Progress store: local IndexedDB. Single integration point for backend sync. -->
+  <script src="./js/progress.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
