@@ -2,15 +2,14 @@ name = "my-ebook-library"
 compatibility_date = "2024-12-01"
 pages_build_output_dir = "./public"
 
-# ---- R2 binding (for API functions) ---------------------------------------
-# Used by functions/api/* to read epub files when not in public R2.
-# For pure read-only "R2 public bucket + static books.json" setup, you may
-# not need any binding. Uncomment + fill in if you go the authenticated route.
-#
-# [[r2_buckets]]
-# binding = "EBOOKS_BUCKET"
-# bucket_name = "my-ebook-library"
-# preview_bucket_name = "my-ebook-library-preview"
+# ---- R2 binding (for /r2/* proxy) -----------------------------------------
+# functions/r2/[...path].js reads epub objects from R2 and streams them
+# back to the browser. This avoids CORS + GFW tunnel issues with
+# public R2 custom domains. Make sure the bucket is NOT public.
+[[r2_buckets]]
+binding = "EBOOKS_BUCKET"
+bucket_name = "my-ebook-library"
+preview_bucket_name = "my-ebook-library"
 
 # ---- KV binding (for future progress sync) --------------------------------
 # Used by functions/api/progress.js to persist reading progress across devices.
@@ -22,5 +21,9 @@ pages_build_output_dir = "./public"
 # preview_id = "REPLACE_WITH_PREVIEW_KV_NAMESPACE_ID"
 
 # ---- Environment variables ------------------------------------------------
+# PAGES_BASE controls where the build script points book URLs. When set,
+# books.json will point each book at <PAGES_BASE>/r2/<filename> — i.e.
+# the Pages Function proxy in this repo. Leave empty to use the local
+# books/ copy (dev mode).
 # [vars]
-# R2_PUBLIC_BASE = "https://books.example.com"   # public R2 custom domain
+# PAGES_BASE = "https://library.example.com"

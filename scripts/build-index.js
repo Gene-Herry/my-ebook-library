@@ -3,9 +3,21 @@
    Scan `books/` for .epub files, extract metadata + cover,
    output public/data/books.json and public/data/covers/<id>.<ext>
 
+   Three modes, picked by env vars (priority order):
+     1. PAGES_BASE set       → books are served via Pages Function proxy
+                                at <PAGES_BASE>/r2/<filename>. R2 bucket
+                                should be private. Recommended for prod
+                                behind GFW.
+     2. R2_PUBLIC_BASE set   → books are served directly from a public R2
+                                custom domain. Requires CORS configured
+                                on the R2 bucket.
+     3. neither set          → copy epubs into public/books/ for local dev
+                                with `wrangler pages dev`.
+
    Usage:
      node scripts/build-index.js
-     R2_PUBLIC_BASE=https://books.example.com node scripts/build-index.js
+     PAGES_BASE=https://library.example.com node scripts/build-index.js
+     R2_PUBLIC_BASE=https://book.example.com node scripts/build-index.js
    ============================================================ */
 
 const fs = require('node:fs');
@@ -22,10 +34,9 @@ const COVERS_DIR = path.join(DATA_DIR, 'covers');
 const BOOKS_JSON = path.join(DATA_DIR, 'books.json');
 
 // Where the actual epub files will be served from at runtime.
-// If R2_PUBLIC_BASE is set (production), point url there.
-// If not, copy epubs into public/books/ for local dev with `wrangler pages dev`.
-const R2_BASE = process.env.R2_PUBLIC_BASE || '';
-const COPY_LOCAL = !R2_BASE;
+const PAGES_BASE = process.env.PAGES_BASE || '';
+const R2_BASE = !PAGES_BASE ? (process.env.R2_PUBLIC_BASE || '') : '';
+const COPY_LOCAL = !PAGES_BASE && !R2_BASE;
 const LOCAL_BOOKS_DIR = path.join(PUBLIC_DIR, 'books');
 
 const slugify = (s) =>
@@ -93,6 +104,9 @@ async function buildCover(id, cover) {
 }
 
 function epubUrl(filename) {
+  if (PAGES_BASE) {
+    return `${PAGES_BASE.replace(/\/+$/, '')}/r2/${encodeURIComponent(filename)}`;
+  }
   if (R2_BASE) {
     return `${R2_BASE.replace(/\/+$/, '')}/books/${encodeURIComponent(filename)}`;
   }
@@ -188,11 +202,14 @@ async function main() {
   fs.writeFileSync(BOOKS_JSON, JSON.stringify(books, null, 2));
   console.log(`Wrote ${BOOKS_JSON}`);
 
-  if (COPY_LOCAL) {
-    console.log('No R2_PUBLIC_BASE set — copying epubs to public/books/ for local dev.');
-    await copyEpubForLocalDev(files);
+  if (PAGES_BASE) {
+    console.log(`Mode: Pages Function proxy (PAGES_BASE=${PAGES_BASE})`);
+    console.log('  → epubs are NOT in public/; they are served via /r2/<filename> in production.');
+  } else if (R2_BASE) {
+    console.log(`Mode: R2 public domain (R2_PUBLIC_BASE=${R2_BASE})`);
   } else {
-    console.log(`Using R2 base: ${R2_BASE}`);
+    console.log('Mode: local dev — copying epubs to public/books/.');
+    await copyEpubForLocalDev(files);
   }
 
   console.log(`\nDone. ${books.length} book(s) indexed.`);
