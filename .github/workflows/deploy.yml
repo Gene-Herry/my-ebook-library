@@ -1,8 +1,9 @@
 name: Deploy to Cloudflare Pages
 
+# 2026-12-20: production deployment now uses Pages direct upload via the
+# Cloudflare MCP (see _worker.js). This workflow is kept as a manual
+# fallback and no longer runs on push.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -19,7 +20,6 @@ jobs:
       - name: Install
         run: npm ci
 
-      # Build the book index. R2_PUBLIC_BASE must be set as a repo secret.
       - name: Build index
         env:
           R2_PUBLIC_BASE: ${{ secrets.R2_PUBLIC_BASE }}
@@ -32,5 +32,4 @@ jobs:
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
           projectName: my-ebook-library
           directory: public
-          # Optional: skip deployment on PR preview branches that are not from main
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}

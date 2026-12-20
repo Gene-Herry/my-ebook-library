@@ -20,6 +20,13 @@ const VENDORED = [
     to: path.join(TARGET_DIR, 'epub.min.js'),
     required: true,
   },
+  // epub.min.js (UMD build) expects window.JSZip at runtime — MUST be vendored
+  // alongside it, and reader.html loads it BEFORE epub.min.js.
+  {
+    from: path.join(ROOT, 'node_modules', 'jszip', 'dist', 'jszip.min.js'),
+    to: path.join(TARGET_DIR, 'jszip.min.js'),
+    required: true,
+  },
 ];
 
 function ensureDir(p) { fs.mkdirSync(p, { recursive: true }); }

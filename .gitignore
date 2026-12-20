@@ -31,3 +31,6 @@ books/*.epub
 .idea/
 *.swp
 *.swo
+
+# local rollback baseline (created by agent)
+.rollback-baseline/

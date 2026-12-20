@@ -1,0 +1,144 @@
+/* ============================================================
+   _worker.js  (Cloudflare Pages Advanced Mode)
+   - /r2/<name>             → R2 object books/<name>   (epub stream, range OK)
+   - /lib/*, /data/covers/* → R2 object site/<path>    (big static assets)
+   - everything else        → Pages static assets (env.ASSETS)
+   ============================================================ */
+
+const CACHE_MAX_AGE = 60 * 60 * 24 * 365; // 1 year
+
+const MIME = {
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
+};
+
+function mimeFor(path) {
+  const m = path.match(/\.[a-z0-9]+$/i);
+  return (m && MIME[m[0].toLowerCase()]) || 'application/octet-stream';
+}
+
+function notFound() {
+  return new Response('Not found', { status: 404 });
+}
+
+// "bytes=0-99" / "bytes=0-" / "bytes=-500" → R2Range {offset,length} | {suffix}
+function r2RangeFromHeader(h, total) {
+  if (!h) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(h).trim());
+  if (!m || (m[1] === '' && m[2] === '')) return null;
+  if (m[1] === '') {
+    const suffix = parseInt(m[2], 10);
+    if (!Number.isFinite(suffix) || suffix <= 0) return null;
+    return { suffix };
+  }
+  const offset = parseInt(m[1], 10);
+  if (offset >= total) return null;
+  if (m[2] === '') return { offset, length: total - offset };
+  const end = Math.min(parseInt(m[2], 10), total - 1);
+  if (end < offset) return null;
+  return { offset, length: end - offset + 1 };
+}
+
+async function handleR2(ctx, key, request) {
+  const env = ctx.env;
+  if (!env.EBOOKS_BUCKET) {
+    return new Response('R2 binding "EBOOKS_BUCKET" is not configured.', { status: 500 });
+  }
+
+  const rangeHeader = request.headers.get('range');
+  let obj;
+  let contentRange = null;
+
+  try {
+    if (rangeHeader) {
+      const head = await env.EBOOKS_BUCKET.head(key);
+      if (!head) return notFound();
+      const total = head.size;
+      let rr = r2RangeFromHeader(rangeHeader, total);
+      if (!rr) return new Response('Range Not Satisfiable', { status: 416, headers: { 'Content-Range': `bytes */${total}` } });
+
+      let off, len;
+      if (rr.suffix != null) {
+        len = Math.min(rr.suffix, total);
+        off = total - len;
+        rr = { offset: off, length: len };
+      } else {
+        off = rr.offset;
+        len = rr.length;
+      }
+      obj = await env.EBOOKS_BUCKET.get(key, { range: { offset: off, length: len } });
+      if (!obj) return notFound();
+      contentRange = `bytes ${off}-${off + len - 1}/${total}`;
+    } else {
+      obj = await env.EBOOKS_BUCKET.get(key);
+      if (!obj) return notFound();
+    }
+  } catch (e) {
+    return new Response(`R2 read failed: ${e && e.message ? e.message : e}`, { status: 502 });
+  }
+
+  const headers = new Headers();
+  // NOTE: R2 httpMetadata is a plain object (NOT a Map) — use Object.entries.
+  const md = obj.httpMetadata || {};
+  for (const [k, v] of Object.entries(md)) {
+    if (v != null) headers.set(k, v);
+  }
+  if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/epub+zip');
+
+  if (contentRange) {
+    headers.set('Content-Range', contentRange);
+    const m = /bytes (\d+)-(\d+)\/(\d+)/.exec(contentRange);
+    if (m) headers.set('Content-Length', String(parseInt(m[2], 10) - parseInt(m[1], 10) + 1));
+    headers.set('Cache-Control', `public, max-age=${CACHE_MAX_AGE}, immutable`);
+    headers.set('Access-Control-Allow-Origin', '*');
+    return new Response(obj.body, { status: 206, headers });
+  }
+
+  if (obj.size != null) headers.set('Content-Length', String(obj.size));
+  headers.set('Cache-Control', `public, max-age=${CACHE_MAX_AGE}, immutable`);
+  headers.set('Access-Control-Allow-Origin', '*');
+  return new Response(obj.body, { status: 200, headers });
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    let p;
+    try { p = decodeURIComponent(url.pathname); } catch { p = url.pathname; }
+
+    // 1) epub proxy: /r2/<filename> → books/<filename>
+    if (p.startsWith('/r2/')) {
+      const rest = p.slice(4);
+      if (!rest || rest.includes('..')) return notFound();
+      return handleR2({ env, ctx }, 'books/' + rest, request);
+    }
+
+    // 2) big static assets stored in R2 under site/<path>
+    if (p.startsWith('/lib/') || p.startsWith('/data/covers/')) {
+      if (p.includes('..')) return notFound();
+      if (!env.EBOOKS_BUCKET) {
+        return new Response('R2 binding "EBOOKS_BUCKET" is not configured.', { status: 500 });
+      }
+      let obj;
+      try {
+        obj = await env.EBOOKS_BUCKET.get('site' + p);
+      } catch (e) {
+        return new Response(`R2 read failed: ${e && e.message ? e.message : e}`, { status: 502 });
+      }
+      if (!obj) return notFound();
+      const headers = new Headers();
+      headers.set('Content-Type', mimeFor(p));
+      if (obj.size != null) headers.set('Content-Length', String(obj.size));
+      headers.set('Cache-Control', 'public, max-age=86400');
+      return new Response(obj.body, { status: 200, headers });
+    }
+
+    // 3) static site
+    return env.ASSETS.fetch(request);
+  },
+};
