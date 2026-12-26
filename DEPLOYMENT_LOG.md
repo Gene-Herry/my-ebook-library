@@ -191,3 +191,13 @@ npx wrangler pages deploy public --project-name=my-ebook-library --branch=main
 6. **进度同步**：当前阶段是纯 IndexedDB（per-device）。以后启用跨设备同步只需改 3 个地方：public/js/progress.js（解开 fetch 注释）、functions/api/progress.js（接 D1/KV）、wrangler.toml（解开 KV 绑定注释）。
 
 7. **GitHub Actions 部署（预留）**：`.github/workflows/deploy.yml` 已有但未启用，需要 epub 在 CI 中可用（要么把 epub 也提交 Git，要么改 build 脚本从 R2 拉取）。目前用的是 wrangler CLI 直接部署。
+
+---
+
+## 七、2026-12-27 变更：Pages 改为 GitHub 原生 Git 集成
+
+- Pages 项目 my-ebook-library 原本是 Direct Upload（wrangler pages deploy 上传）。2026-12-27 在 Dashboard「Settings → Build → Git repository → Connect」直接给旧项目接上 GitHub 仓库 Gene-Herry/my-ebook-library，实测成功：source.type = github，生产分支 main，构建命令留空，构建输出目录 public；R2 绑定 EBOOKS_BUCKET 和 compatibility_date=2024-12-01 都保留。
+- 之后 push 到 main 会自动部署（部署记录里 commit hash 就是 push 的提交）；手动上传仍可用 wrangler pages deploy。
+- 已删除 .github/workflows/deploy.yml：它用的 cloudflare/pages-action 已下架，自 2026-06-06 起每次运行都失败，且现在部署由 Pages Git 集成负责。
+- 本地有两份源码：~/Projects/my-ebook-library（旧的部署来源，非 git 仓库）和 ~/Documents/my-ebook-library（git clone）。以后改动请在 git 仓库里做再 push。
+- books/*.epub 与 books/*.pdf 都在 .gitignore 里，不入 Git；books.json 的 url 已写死 https://read.zhaoer.asia/r2/...，构建时无需 npm run build。
