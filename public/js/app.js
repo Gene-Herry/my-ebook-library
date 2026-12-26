@@ -69,17 +69,20 @@ function wireSearch() {
 }
 
 function buildFilters() {
+  // The filter bars were removed from index.html; skip when the containers are absent.
+  if (!dom.filterAuthors && !dom.filterTags) return;
   const authors = new Set();
   const tags = new Set();
   for (const b of state.books) {
     (b.authors || []).forEach((a) => authors.add(a));
     (b.tags || []).forEach((t) => tags.add(t));
   }
-  renderChips(dom.filterAuthors, [...authors].sort(), 'author');
-  renderChips(dom.filterTags, [...tags].sort(), 'tag');
+  if (dom.filterAuthors) renderChips(dom.filterAuthors, [...authors].sort(), 'author');
+  if (dom.filterTags) renderChips(dom.filterTags, [...tags].sort(), 'tag');
 }
 
 function renderChips(container, items, kind) {
+  if (!container) return;
   container.innerHTML = '';
   for (const item of items) {
     const chip = document.createElement('button');
@@ -171,6 +174,13 @@ function buildCard(book, progress) {
     cover.appendChild(fb);
   }
 
+  if (book.format === 'pdf') {
+    const badge = document.createElement('div');
+    badge.className = 'book-format-badge';
+    badge.textContent = 'PDF';
+    cover.appendChild(badge);
+  }
+
   if (progress && progress.percentage > 0) {
     const bar = document.createElement('div');
     bar.className = 'book-progress-bar';
@@ -200,7 +210,9 @@ function openBook(book) {
     id: book.id,
     title: book.title,
     authors: book.authors,
-    url: book.url,  // R2 url to the epub
+    url: book.url,  // R2 url (epub or pdf)
+    format: book.format || 'epub',
+    pages: book.pages,
   };
   const encoded = encodeURIComponent(JSON.stringify(minimal));
   window.location.href = `./reader.html#${encoded}`;

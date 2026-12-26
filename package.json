@@ -18,6 +18,7 @@
     "sharp": "^0.33.5"
   },
   "devDependencies": {
+    "pdfjs-dist": "^3.11.174",
     "wrangler": "^3.90.0"
   },
   "engines": {

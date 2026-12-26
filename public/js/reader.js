@@ -131,7 +131,122 @@ async function boot() {
     progress = null;
   }
 
+  if (meta.format === 'pdf') {
+    await loadPdf(meta);
+    return;
+  }
   await loadBook(meta);
+}
+
+/* ============================================================
+   PDF viewer (pdf.js) — used when meta.format === 'pdf'
+   ============================================================ */
+let pdfDoc = null;
+let pdfPageNum = 1;
+let pdfTotal = 0;
+let pdfRendering = false;
+let pdfPendingPage = null;
+
+async function loadPdf(meta) {
+  if (typeof pdfjsLib === 'undefined') {
+    throw new Error('pdf.js failed to load. The vendored file at ./lib/pdf.min.js may be missing.');
+  }
+  pdfjsLib.GlobalWorkerOptions.workerSrc = './lib/pdf.worker.min.js';
+
+  armLoadingTimeout();
+  setLoading('Downloading PDF…');
+
+  pdfDoc = await pdfjsLib.getDocument({ url: meta.url }).promise;
+  pdfTotal = pdfDoc.numPages;
+
+  let startPage = 1;
+  if (progress) {
+    try {
+      const saved = await progress.get(meta.id);
+      if (saved && typeof saved.cfi === 'string' && saved.cfi.startsWith('page:')) {
+        startPage = parseInt(saved.cfi.slice(5), 10) || 1;
+      }
+    } catch (e) { /* ignore */ }
+  }
+  startPage = Math.max(1, Math.min(pdfTotal, startPage));
+
+  dom.viewer.classList.add('pdf-mode');
+  dom.viewer.innerHTML = '<canvas id="pdf-canvas"></canvas>';
+
+  dom.prev.addEventListener('click', () => pdfGoTo(pdfPageNum - 1));
+  dom.next.addEventListener('click', () => pdfGoTo(pdfPageNum + 1));
+  dom.progressRange.addEventListener('input', (e) => {
+    const pct = Number(e.target.value) / 100;
+    pdfGoTo(Math.round(pct * (pdfTotal - 1)) + 1);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.target && e.target.tagName === 'INPUT') return;
+    if (e.key === 'ArrowLeft') pdfGoTo(pdfPageNum - 1);
+    else if (e.key === 'ArrowRight') pdfGoTo(pdfPageNum + 1);
+  });
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => renderPdfPage(pdfPageNum), 200);
+  });
+
+  await renderPdfPage(startPage);
+  clearLoadingTimeout();
+  if (dom.loading) dom.loading.style.display = 'none';
+}
+
+function pdfGoTo(n) {
+  const target = Math.max(1, Math.min(pdfTotal, n));
+  if (!pdfDoc || target === pdfPageNum) return;
+  renderPdfPage(target);
+}
+
+async function renderPdfPage(n) {
+  if (!pdfDoc) return;
+  if (pdfRendering) { pdfPendingPage = n; return; }
+  pdfRendering = true;
+  try {
+    setLoading(`Rendering page ${n} / ${pdfTotal}…`);
+    const page = await pdfDoc.getPage(n);
+    const base = page.getViewport({ scale: 1 });
+    const availW = Math.max(200, dom.viewer.clientWidth - 24);
+    const availH = Math.max(200, dom.viewer.clientHeight - 16);
+    const scale = Math.min(availW / base.width, availH / base.height);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const viewport = page.getViewport({ scale: scale * dpr });
+    const canvas = document.getElementById('pdf-canvas');
+    if (!canvas) return;
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    canvas.style.width = Math.floor(viewport.width / dpr) + 'px';
+    canvas.style.height = Math.floor(viewport.height / dpr) + 'px';
+    const ctx = canvas.getContext('2d');
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    pdfPageNum = n;
+    if (dom.loading) dom.loading.style.display = 'none';
+    updatePdfProgressUI();
+    savePdfProgress();
+  } catch (e) {
+    console.error('pdf render failed', e);
+    showError('PDF render failed.', e && e.message ? e.message : String(e));
+  } finally {
+    pdfRendering = false;
+    if (pdfPendingPage != null) { const p = pdfPendingPage; pdfPendingPage = null; renderPdfPage(p); }
+  }
+}
+
+function updatePdfProgressUI() {
+  const pct = pdfTotal ? pdfPageNum / pdfTotal : 0;
+  dom.progressRange.value = String(Math.round(pct * 100));
+  dom.progressText.textContent = `${Math.round(pct * 100)}% · 第 ${pdfPageNum} / ${pdfTotal} 页`;
+  dom.locationsLabel.textContent = `${pdfTotal} 页`;
+}
+
+function savePdfProgress() {
+  if (!progress || !currentBookMeta) return;
+  const percentage = pdfTotal ? pdfPageNum / pdfTotal : 0;
+  progress.set(currentBookMeta.id, { cfi: `page:${pdfPageNum}`, percentage })
+    .catch((e) => console.warn('persist pdf progress failed', e));
 }
 
 async function loadBook(meta) {
@@ -278,7 +393,8 @@ async function persist(location, pct) {
 }
 
 function flushProgress() {
-  if (!rendation) return;
+  if (pdfDoc) { savePdfProgress(); return; }
+  if (!rendition) return;
   try {
     const loc = rendition.currentLocation();
     const pct = (book && book.locations && book.locations.length())

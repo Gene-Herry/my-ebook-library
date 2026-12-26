@@ -16,8 +16,9 @@ out/
 books-source/
 # public/data/covers/ and books.json ARE committed (needed for Pages deployment)
 
-# epub source files (large binaries — stored on R2, not in git)
+# book source files (large binaries — stored on R2, not in git)
 books/*.epub
+books/*.pdf
 
 # misc
 .DS_Store
@@ -31,6 +32,3 @@ books/*.epub
 .idea/
 *.swp
 *.swo
-
-# local rollback baseline (created by agent)
-.rollback-baseline/

@@ -86,9 +86,14 @@ async function handleR2(ctx, key, request) {
   // NOTE: R2 httpMetadata is a plain object (NOT a Map) — use Object.entries.
   const md = obj.httpMetadata || {};
   for (const [k, v] of Object.entries(md)) {
-    if (v != null) headers.set(k, v);
+    if (v == null) continue;
+    // R2 httpMetadata uses camelCase keys ("contentType"); map it to the real header
+    // so PDFs are served as application/pdf (epubs fall back to epub+zip below).
+    if (k.toLowerCase() === 'contenttype') headers.set('Content-Type', v);
+    else headers.set(k, v);
   }
   if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/epub+zip');
+  headers.set('Accept-Ranges', 'bytes');
 
   if (contentRange) {
     headers.set('Content-Range', contentRange);
@@ -139,6 +144,14 @@ export default {
     }
 
     // 3) static site
-    return env.ASSETS.fetch(request);
+    // HTML/JS/CSS must always revalidate: a browser cached old app.js can be
+    // paired with a newer index.html and break the page (2026-12-26 incident).
+    const res = await env.ASSETS.fetch(request);
+    if (p.startsWith('/js/') || p.startsWith('/css/') || p === '/' || p.endsWith('.html')) {
+      const h = new Headers(res.headers);
+      h.set('Cache-Control', 'public, max-age=0, must-revalidate');
+      return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+    }
+    return res;
   },
 };

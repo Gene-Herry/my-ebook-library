@@ -22,6 +22,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const fg = require('fast-glob');
 const { EPub } = require('epub2');
 const sharp = require('sharp');
@@ -32,6 +33,8 @@ const PUBLIC_DIR = path.join(ROOT, 'public');
 const DATA_DIR = path.join(PUBLIC_DIR, 'data');
 const COVERS_DIR = path.join(DATA_DIR, 'covers');
 const BOOKS_JSON = path.join(DATA_DIR, 'books.json');
+const PDFINFO = path.join(__dirname, 'pdfinfo.py');
+const PYTHON = process.env.PYTHON || 'python3';
 
 // Where the actual epub files will be served from at runtime.
 const PAGES_BASE = process.env.PAGES_BASE || '';
@@ -42,7 +45,7 @@ const LOCAL_BOOKS_DIR = path.join(PUBLIC_DIR, 'books');
 const slugify = (s) =>
   String(s)
     .toLowerCase()
-    .replace(/\.epub$/i, '')
+    .replace(/\.(epub|pdf)$/i, '')
     .replace(/[^a-z0-9\u4e00-\u9fff\-_.]+/gi, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 80) || 'book';
@@ -93,8 +96,9 @@ function getCoverBuffer(epub) {
 
 async function buildCover(id, cover) {
   if (!cover) return null;
-  const ext = cover.mime.includes('png') ? 'png' : cover.mime.includes('webp') ? 'webp' : 'jpg';
-  const outFile = path.join(COVERS_DIR, `${id}.${ext}`);
+  // sharp always re-encodes to JPEG below, so always use the .jpg extension
+  // (the returned cover path is ./data/covers/<id>.jpg).
+  const outFile = path.join(COVERS_DIR, `${id}.jpg`);
   // resize to a reasonable size; cover is 2:3 (160x240 in grid).
   await sharp(Buffer.from(cover.data))
     .resize(320, 480, { fit: 'inside', withoutEnlargement: true })
@@ -144,6 +148,7 @@ async function processOne(file) {
     title: epub.metadata.title || id,
     authors,
     tags,
+    format: 'epub',
     series: series || undefined,
     language: epub.metadata.language || undefined,
     publisher: epub.metadata.publisher || undefined,
@@ -154,6 +159,34 @@ async function processOne(file) {
     filename,
     size: fs.statSync(file).size,
   };
+}
+
+// PDF books: metadata + cover come from scripts/pdfinfo.py (PyMuPDF).
+function processPdf(file) {
+  const filename = path.basename(file);
+  const id = slugify(filename);
+  const coverFile = path.join(COVERS_DIR, `${id}.jpg`);
+  const raw = execFileSync(PYTHON, [PDFINFO, file, coverFile], {
+    encoding: 'utf8',
+    maxBuffer: 1024 * 1024,
+  });
+  const info = JSON.parse(raw);
+  return {
+    id,
+    title: info.title || id,
+    authors: info.authors || [],
+    tags: [],
+    format: 'pdf',
+    pages: info.pages || undefined,
+    cover: info.cover ? `./data/covers/${id}.jpg` : null,
+    url: epubUrl(filename),
+    filename,
+    size: fs.statSync(file).size,
+  };
+}
+
+function processFile(file) {
+  return /\.pdf$/i.test(file) ? processPdf(file) : processOne(file);
 }
 
 async function copyEpubForLocalDev(files) {
@@ -179,19 +212,19 @@ async function main() {
   fs.rmSync(COVERS_DIR, { recursive: true, force: true });
   ensureDir(COVERS_DIR);
 
-  const files = await fg(['*.epub', '*.ePub'], { cwd: BOOKS_DIR, caseSensitiveMatch: false, absolute: true });
+  const files = await fg(['*.epub', '*.ePub', '*.pdf'], { cwd: BOOKS_DIR, caseSensitiveMatch: false, absolute: true });
   if (!files.length) {
-    console.error('No .epub files in books/.');
+    console.error('No .epub/.pdf files in books/.');
     process.exit(1);
   }
 
-  console.log(`Found ${files.length} epub file(s). Building index…`);
+  console.log(`Found ${files.length} file(s). Building index…`);
   const books = [];
   for (const file of files) {
     try {
-      const b = await processOne(file);
+      const b = await processFile(file);
       books.push(b);
-      console.log(`  ✓ ${b.title}${b.authors.length ? ' — ' + b.authors.join(', ') : ''}`);
+      console.log(`  ✓ ${b.title}${b.authors.length ? ' — ' + b.authors.join(', ') : ''}${b.format === 'pdf' ? ' [PDF]' : ''}`);
     } catch (e) {
       console.error(`  ✗ ${path.basename(file)}: ${e.message}`);
     }

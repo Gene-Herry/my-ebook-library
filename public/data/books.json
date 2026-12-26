@@ -1,33 +1,198 @@
 [
   {
-    "id": "以色列-一个民族的重生-israel-a-conc_-z-library",
+    "id": "python安全攻防-渗透测试实战指南-2020-吴涛等",
+    "title": "Python安全攻防 渗透测试实战指南 2020",
+    "authors": [
+      "吴涛",
+      "方嘉明",
+      "吴荣德",
+      "徐焱"
+    ],
+    "tags": [],
+    "format": "epub",
+    "language": "zh",
+    "publisher": "机械工业出版社",
+    "cover": "./data/covers/python安全攻防-渗透测试实战指南-2020-吴涛等.jpg",
+    "url": "https://read.zhaoer.asia/r2/Python%E5%AE%89%E5%85%A8%E6%94%BB%E9%98%B2%20%E6%B8%97%E9%80%8F%E6%B5%8B%E8%AF%95%E5%AE%9E%E6%88%98%E6%8C%87%E5%8D%97%202020-%E5%90%B4%E6%B6%9B%E7%AD%89.epub",
+    "filename": "Python安全攻防 渗透测试实战指南 2020-吴涛等.epub",
+    "size": 6222625
+  },
+  {
+    "id": "windows-pe-权威指南-戚利",
+    "title": "Windows PE 权威指南",
+    "authors": [
+      "戚利"
+    ],
+    "tags": [],
+    "format": "epub",
+    "language": "zh",
+    "publisher": "机械工业出版社",
+    "cover": "./data/covers/windows-pe-权威指南-戚利.jpg",
+    "url": "https://read.zhaoer.asia/r2/Windows%20PE%20%E6%9D%83%E5%A8%81%E6%8C%87%E5%8D%97-%E6%88%9A%E5%88%A9.epub",
+    "filename": "Windows PE 权威指南-戚利.epub",
+    "size": 28573941
+  },
+  {
+    "id": "一间只属于自己的房间-弗吉尼亚-伍尔夫",
+    "title": "一间只属于自己的房间（李银河推荐的女性主义奠基作品，影响世界的百部经典）(果麦经典)",
+    "authors": [
+      "弗吉尼亚·伍尔夫"
+    ],
+    "tags": [],
+    "format": "epub",
+    "language": "zh",
+    "publisher": "天津人民出版社",
+    "cover": "./data/covers/一间只属于自己的房间-弗吉尼亚-伍尔夫.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E4%B8%80%E9%97%B4%E5%8F%AA%E5%B1%9E%E4%BA%8E%E8%87%AA%E5%B7%B1%E7%9A%84%E6%88%BF%E9%97%B4-%E5%BC%97%E5%90%89%E5%B0%BC%E4%BA%9A%C2%B7%E4%BC%8D%E5%B0%94%E5%A4%AB.epub",
+    "filename": "一间只属于自己的房间-弗吉尼亚·伍尔夫.epub",
+    "size": 408899
+  },
+  {
+    "id": "上城之下-李马",
+    "title": "上城之下",
+    "authors": [
+      "李马"
+    ],
+    "tags": [],
+    "format": "epub",
+    "language": "zh",
+    "publisher": "www.cuoceng.com",
+    "description": "【实体书已签约，可放心食用】\n（无系统，不无敌，剧情向，重人性，非套路爽文）\n（成长型主角，性格会随着剧情而变化）\n（群像，配角非脸谱化，都会随着周遭的变化而表现出应有的情绪）\n这世界，不知道从什么时候开始，被一分为二。\n上城的人，生在阳光下，有广袤的土地，温暖而自由。\n下城的人，活在阴暗逼仄的地下，终日不见光亮，连呼吸都是致命的。\n幽暗的巷子里，一个疯疯癫癫的老头，一边喝着劣质烈酒，一边大笑着仰头咆哮：\n高贵的上城老爷们啊！在你们的眼里，我们下城的人……\n算人吗？",
+    "cover": null,
+    "url": "https://read.zhaoer.asia/r2/%E4%B8%8A%E5%9F%8E%E4%B9%8B%E4%B8%8B-%E6%9D%8E%E9%A9%AC.epub",
+    "filename": "上城之下-李马.epub",
+    "size": 4641306
+  },
+  {
+    "id": "以色列-一个民族的重生-丹尼尔-戈迪斯",
     "title": "以色列：一个民族的重生",
     "authors": [
       "[以色列]丹尼尔·戈迪斯"
     ],
     "tags": [],
+    "format": "epub",
     "language": "zh",
     "publisher": "浙江人民出版社",
-    "cover": "./data/covers/以色列-一个民族的重生-israel-a-conc_-z-library.jpg",
-    "url": "https://read.zhaoer.asia/r2/%E4%BB%A5%E8%89%B2%E5%88%97%EF%BC%9A%E4%B8%80%E4%B8%AA%E6%B0%91%E6%97%8F%E7%9A%84%E9%87%8D%E7%94%9F%20%3D%20Israel%20A%20Conc_%20(Z-Library).epub",
-    "filename": "以色列：一个民族的重生 = Israel A Conc_ (Z-Library).epub",
+    "cover": "./data/covers/以色列-一个民族的重生-丹尼尔-戈迪斯.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E4%BB%A5%E8%89%B2%E5%88%97%EF%BC%9A%E4%B8%80%E4%B8%AA%E6%B0%91%E6%97%8F%E7%9A%84%E9%87%8D%E7%94%9F-%E4%B8%B9%E5%B0%BC%E5%B0%94%C2%B7%E6%88%88%E8%BF%AA%E6%96%AF.epub",
+    "filename": "以色列：一个民族的重生-丹尼尔·戈迪斯.epub",
     "size": 13804326
   },
   {
-    "id": "你当像鸟飞往你的山-塔拉-韦斯特弗-tara-wes_-z-library",
+    "id": "你当像鸟飞往你的山-塔拉-韦斯特弗",
     "title": "你当像鸟飞往你的山",
     "authors": [
       "塔拉·韦斯特弗"
     ],
     "tags": [],
+    "format": "epub",
     "language": "zh",
-    "cover": "./data/covers/你当像鸟飞往你的山-塔拉-韦斯特弗-tara-wes_-z-library.jpg",
-    "url": "https://read.zhaoer.asia/r2/%E4%BD%A0%E5%BD%93%E5%83%8F%E9%B8%9F%E9%A3%9E%E5%BE%80%E4%BD%A0%E7%9A%84%E5%B1%B1%20(%E5%A1%94%E6%8B%89%C2%B7%E9%9F%A6%E6%96%AF%E7%89%B9%E5%BC%97%EF%BC%88Tara%20Wes_%20(Z-Library).epub",
-    "filename": "你当像鸟飞往你的山 (塔拉·韦斯特弗（Tara Wes_ (Z-Library).epub",
+    "cover": "./data/covers/你当像鸟飞往你的山-塔拉-韦斯特弗.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E4%BD%A0%E5%BD%93%E5%83%8F%E9%B8%9F%E9%A3%9E%E5%BE%80%E4%BD%A0%E7%9A%84%E5%B1%B1-%E5%A1%94%E6%8B%89%C2%B7%E9%9F%A6%E6%96%AF%E7%89%B9%E5%BC%97.epub",
+    "filename": "你当像鸟飞往你的山-塔拉·韦斯特弗.epub",
     "size": 417537
   },
   {
-    "id": "月亮与六便士-毛姆-william-somerset_-z-library",
+    "id": "凉宫春日的忧郁-1-12合集--谷川流",
+    "title": "凉宫春日的忧郁（1-12合集）",
+    "authors": [
+      "[日]谷川流"
+    ],
+    "tags": [
+      "科幻",
+      "校园"
+    ],
+    "format": "epub",
+    "language": "zh",
+    "description": "凉宫春日1-12卷",
+    "cover": "./data/covers/凉宫春日的忧郁-1-12合集--谷川流.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E5%87%89%E5%AE%AB%E6%98%A5%E6%97%A5%E7%9A%84%E5%BF%A7%E9%83%81%EF%BC%881-12%E5%90%88%E9%9B%86%EF%BC%89-%E8%B0%B7%E5%B7%9D%E6%B5%81.epub",
+    "filename": "凉宫春日的忧郁（1-12合集）-谷川流.epub",
+    "size": 36390809
+  },
+  {
+    "id": "刘慈欣作品全集-刘慈欣",
+    "title": "刘慈欣作品全集",
+    "authors": [
+      "刘慈欣"
+    ],
+    "tags": [],
+    "format": "epub",
+    "language": "zh-cn",
+    "cover": "./data/covers/刘慈欣作品全集-刘慈欣.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E5%88%98%E6%85%88%E6%AC%A3%E4%BD%9C%E5%93%81%E5%85%A8%E9%9B%86-%E5%88%98%E6%85%88%E6%AC%A3.epub",
+    "filename": "刘慈欣作品全集-刘慈欣.epub",
+    "size": 7223208
+  },
+  {
+    "id": "刘慈欣作品集-刘慈欣",
+    "title": "刘慈欣作品集",
+    "authors": [
+      "Mac整理"
+    ],
+    "tags": [],
+    "format": "epub",
+    "language": "en",
+    "cover": "./data/covers/刘慈欣作品集-刘慈欣.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E5%88%98%E6%85%88%E6%AC%A3%E4%BD%9C%E5%93%81%E9%9B%86-%E5%88%98%E6%85%88%E6%AC%A3.epub",
+    "filename": "刘慈欣作品集-刘慈欣.epub",
+    "size": 3109244
+  },
+  {
+    "id": "初等数论-李同贤",
+    "title": "初等数论",
+    "authors": [
+      "李同贤 编著"
+    ],
+    "tags": [],
+    "format": "epub",
+    "language": "zh-cn",
+    "publisher": "复旦大学出版社",
+    "cover": "./data/covers/初等数论-李同贤.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E5%88%9D%E7%AD%89%E6%95%B0%E8%AE%BA-%E6%9D%8E%E5%90%8C%E8%B4%A4.epub",
+    "filename": "初等数论-李同贤.epub",
+    "size": 9964924
+  },
+  {
+    "id": "十日终焉-杀虫队队员",
+    "title": "十日终焉",
+    "authors": [
+      "杀虫队队员"
+    ],
+    "tags": [
+      "末日求生",
+      "求生",
+      "推理",
+      "无限流",
+      "悬疑脑洞",
+      "1-920章"
+    ],
+    "format": "epub",
+    "language": "zh",
+    "description": "（不后宫，不套路，不无敌，不系统，不无脑，不爽文，介意者慎入。） 当我以为这只是寻常的一天时，却发现自己被捉到了终焉之地。 当我以为只需要不断的参加死亡游戏就可以逃脱时，却发现众人开始觉醒超自然之力。 当我以为这里是「造神之地」时，一切却又奔着湮灭走去。\n1-920章",
+    "cover": "./data/covers/十日终焉-杀虫队队员.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E5%8D%81%E6%97%A5%E7%BB%88%E7%84%89-%E6%9D%80%E8%99%AB%E9%98%9F%E9%98%9F%E5%91%98.epub",
+    "filename": "十日终焉-杀虫队队员.epub",
+    "size": 6744552
+  },
+  {
+    "id": "我身上有个不可战胜的夏天-加缪",
+    "title": "我身上有个不可战胜的夏天",
+    "authors": [
+      "【法】加缪"
+    ],
+    "tags": [],
+    "format": "epub",
+    "language": "zh",
+    "publisher": "天津人民出版社·果麦文化",
+    "description": "《我身上有个不可战胜的夏天》是加缪的一部散文集。该书创作跨度近20年（1935-1953），是加缪从青年到思想成熟期的全纪录。\n\n本书精选了加缪的14篇散文，在这些篇章中，加缪写出了生命的璀璨与腐朽，展现了自身思辨的独特性。这部作品最深刻的价值，在于它展现了存在主义最本真的形态：不是书斋里的概念游戏，而是赤脚踏过滚烫沙砾时的痛感与快感。在这部作品里，加缪也确立了自己终生的写作母题——用对阳光的贪婪吮吸反抗永恒的黑暗，在直面荒诞中拥抱生命的热烈。\n\n这种思想后来在《西西弗神话》中升华为“应当想象西西弗是幸福的”的著名论断，但其根源正是本书中那个在贫民窟阳台上凝望大海的穷青年对生命既清醒又沉醉的双重凝视。",
+    "cover": "./data/covers/我身上有个不可战胜的夏天-加缪.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E6%88%91%E8%BA%AB%E4%B8%8A%E6%9C%89%E4%B8%AA%E4%B8%8D%E5%8F%AF%E6%88%98%E8%83%9C%E7%9A%84%E5%A4%8F%E5%A4%A9-%E5%8A%A0%E7%BC%AA.epub",
+    "filename": "我身上有个不可战胜的夏天-加缪.epub",
+    "size": 980858
+  },
+  {
+    "id": "月亮与六便士-毛姆",
     "title": "月亮与六便士",
     "authors": [
       "毛姆"
@@ -35,62 +200,185 @@
     "tags": [
       "lcsh: Novel"
     ],
+    "format": "epub",
     "language": "zh",
-    "cover": "./data/covers/月亮与六便士-毛姆-william-somerset_-z-library.jpg",
-    "url": "https://read.zhaoer.asia/r2/%E6%9C%88%E4%BA%AE%E4%B8%8E%E5%85%AD%E4%BE%BF%E5%A3%AB%20(%E6%AF%9B%E5%A7%86%EF%BC%88William%20Somerset_%20(Z-Library).epub",
-    "filename": "月亮与六便士 (毛姆（William Somerset_ (Z-Library).epub",
+    "cover": "./data/covers/月亮与六便士-毛姆.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E6%9C%88%E4%BA%AE%E4%B8%8E%E5%85%AD%E4%BE%BF%E5%A3%AB-%E6%AF%9B%E5%A7%86.epub",
+    "filename": "月亮与六便士-毛姆.epub",
     "size": 4969003
   },
   {
-    "id": "村上春树长篇代表作品集-且听风吟-1973年的弹子球-_-z-library",
+    "id": "村上春树长篇代表作品集-套装共10册--村上春树",
     "title": "村上春树长篇代表作品集（套装共10册）",
     "authors": [
       "村上春树(Haruki Murakami)"
     ],
     "tags": [],
+    "format": "epub",
     "language": "zh",
     "publisher": "上海译文出版社",
-    "cover": "./data/covers/村上春树长篇代表作品集-且听风吟-1973年的弹子球-_-z-library.jpg",
-    "url": "https://read.zhaoer.asia/r2/%E6%9D%91%E4%B8%8A%E6%98%A5%E6%A0%91%E9%95%BF%E7%AF%87%E4%BB%A3%E8%A1%A8%E4%BD%9C%E5%93%81%E9%9B%86%EF%BC%9A%E4%B8%94%E5%90%AC%E9%A3%8E%E5%90%9F%E3%80%811973%E5%B9%B4%E7%9A%84%E5%BC%B9%E5%AD%90%E7%90%83%E3%80%81_%20(Z-Library).epub",
-    "filename": "村上春树长篇代表作品集：且听风吟、1973年的弹子球、_ (Z-Library).epub",
+    "cover": "./data/covers/村上春树长篇代表作品集-套装共10册--村上春树.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E6%9D%91%E4%B8%8A%E6%98%A5%E6%A0%91%E9%95%BF%E7%AF%87%E4%BB%A3%E8%A1%A8%E4%BD%9C%E5%93%81%E9%9B%86%EF%BC%88%E5%A5%97%E8%A3%85%E5%85%B110%E5%86%8C%EF%BC%89-%E6%9D%91%E4%B8%8A%E6%98%A5%E6%A0%91.epub",
+    "filename": "村上春树长篇代表作品集（套装共10册）-村上春树.epub",
     "size": 13037671
   },
   {
-    "id": "本巴-刘亮程-z-library",
+    "id": "枪炮-病菌与钢铁-贾雷德-戴蒙德",
+    "title": "枪炮、病菌与钢铁 : 人类社会的命运 (世纪人文系列丛书·开放人文)",
+    "authors": [
+      "贾雷德·戴蒙德"
+    ],
+    "tags": [],
+    "format": "epub",
+    "language": "zh",
+    "publisher": "[object Object]",
+    "cover": "./data/covers/枪炮-病菌与钢铁-贾雷德-戴蒙德.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E6%9E%AA%E7%82%AE%E3%80%81%E7%97%85%E8%8F%8C%E4%B8%8E%E9%92%A2%E9%93%81-%E8%B4%BE%E9%9B%B7%E5%BE%B7%C2%B7%E6%88%B4%E8%92%99%E5%BE%B7.epub",
+    "filename": "枪炮、病菌与钢铁-贾雷德·戴蒙德.epub",
+    "size": 8467924
+  },
+  {
+    "id": "盗墓笔记-1-8全集-南派三叔",
+    "title": "盗墓笔记",
+    "authors": [
+      "南派三叔"
+    ],
+    "tags": [
+      "恐怖悬疑"
+    ],
+    "format": "epub",
+    "language": "zh-cn",
+    "publisher": "epub掌上书苑",
+    "cover": "./data/covers/盗墓笔记-1-8全集-南派三叔.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E7%9B%97%E5%A2%93%E7%AC%94%E8%AE%B0%201-8%E5%85%A8%E9%9B%86-%E5%8D%97%E6%B4%BE%E4%B8%89%E5%8F%94.epub",
+    "filename": "盗墓笔记 1-8全集-南派三叔.epub",
+    "size": 15112157
+  },
+  {
+    "id": "窄门-安德烈-纪德",
+    "title": "窄门(诺贝尔文学奖得主纪德笔下最动人的爱情故事。法文直译全新版。读完《窄门》，便读懂了纪德的一生。)(果麦经典)",
+    "authors": [
+      "安德烈·纪德"
+    ],
+    "tags": [],
+    "format": "epub",
+    "language": "zh",
+    "publisher": "天津人民出版社",
+    "cover": "./data/covers/窄门-安德烈-纪德.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E7%AA%84%E9%97%A8-%E5%AE%89%E5%BE%B7%E7%83%88%C2%B7%E7%BA%AA%E5%BE%B7.epub",
+    "filename": "窄门-安德烈·纪德.epub",
+    "size": 203931
+  },
+  {
+    "id": "本巴-刘亮程",
     "title": "第十一届茅盾文学奖作品：本巴【刘亮程】2.0",
     "authors": [],
     "tags": [],
+    "format": "epub",
     "language": "en",
-    "cover": "./data/covers/本巴-刘亮程-z-library.jpg",
-    "url": "https://read.zhaoer.asia/r2/%E6%9C%AC%E5%B7%B4%20(%E5%88%98%E4%BA%AE%E7%A8%8B)%20(Z-Library).epub",
-    "filename": "本巴 (刘亮程) (Z-Library).epub",
+    "cover": "./data/covers/本巴-刘亮程.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E6%9C%AC%E5%B7%B4-%E5%88%98%E4%BA%AE%E7%A8%8B.epub",
+    "filename": "本巴-刘亮程.epub",
     "size": 1147233
   },
   {
-    "id": "耶路撒冷三千年-jerusalem-the-bio_-z-library",
+    "id": "耶路撒冷三千年-西蒙-蒙蒂菲奥里",
     "title": "耶路撒冷三千年",
     "authors": [
       "[英]西蒙·蒙蒂菲奥里"
     ],
     "tags": [],
+    "format": "epub",
     "language": "zh",
     "publisher": "民主与建设出版社",
-    "cover": "./data/covers/耶路撒冷三千年-jerusalem-the-bio_-z-library.jpg",
-    "url": "https://read.zhaoer.asia/r2/%E8%80%B6%E8%B7%AF%E6%92%92%E5%86%B7%E4%B8%89%E5%8D%83%E5%B9%B4%20%3D%20Jerusalem%20The%20Bio_%20(Z-Library).epub",
-    "filename": "耶路撒冷三千年 = Jerusalem The Bio_ (Z-Library).epub",
+    "cover": "./data/covers/耶路撒冷三千年-西蒙-蒙蒂菲奥里.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E8%80%B6%E8%B7%AF%E6%92%92%E5%86%B7%E4%B8%89%E5%8D%83%E5%B9%B4-%E8%A5%BF%E8%92%99%C2%B7%E8%92%99%E8%92%82%E8%8F%B2%E5%A5%A5%E9%87%8C.epub",
+    "filename": "耶路撒冷三千年-西蒙·蒙蒂菲奥里.epub",
     "size": 2159417
   },
   {
-    "id": "长安的荔枝-马伯庸-z-library",
+    "id": "草婴译列夫-托尔斯泰-全3种6册--列夫-托尔斯泰",
+    "title": "草婴译列夫·托尔斯泰：全3种6册",
+    "authors": [
+      "列夫·托尔斯泰"
+    ],
+    "tags": [],
+    "format": "epub",
+    "language": "zh",
+    "publisher": "人民文学出版社",
+    "cover": "./data/covers/草婴译列夫-托尔斯泰-全3种6册--列夫-托尔斯泰.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E8%8D%89%E5%A9%B4%E8%AF%91%E5%88%97%E5%A4%AB%C2%B7%E6%89%98%E5%B0%94%E6%96%AF%E6%B3%B0%EF%BC%88%E5%85%A83%E7%A7%8D6%E5%86%8C%EF%BC%89-%E5%88%97%E5%A4%AB%C2%B7%E6%89%98%E5%B0%94%E6%96%AF%E6%B3%B0.epub",
+    "filename": "草婴译列夫·托尔斯泰（全3种6册）-列夫·托尔斯泰.epub",
+    "size": 26491028
+  },
+  {
+    "id": "计算机程序设计艺术-第一卷--高德纳",
+    "title": "计算机程序设计艺术（第一卷）",
+    "authors": [
+      "高德纳"
+    ],
+    "tags": [],
+    "format": "pdf",
+    "pages": 657,
+    "cover": "./data/covers/计算机程序设计艺术-第一卷--高德纳.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E8%AE%A1%E7%AE%97%E6%9C%BA%E7%A8%8B%E5%BA%8F%E8%AE%BE%E8%AE%A1%E8%89%BA%E6%9C%AF%EF%BC%88%E7%AC%AC%E4%B8%80%E5%8D%B7%EF%BC%89-%E9%AB%98%E5%BE%B7%E7%BA%B3.pdf",
+    "filename": "计算机程序设计艺术（第一卷）-高德纳.pdf",
+    "size": 42765707
+  },
+  {
+    "id": "计算理论导引-原书第3版--迈克尔-西普塞",
+    "title": "计算理论导引（原书第3版）",
+    "authors": [
+      "迈克尔·西普塞"
+    ],
+    "tags": [],
+    "format": "pdf",
+    "pages": 316,
+    "cover": "./data/covers/计算理论导引-原书第3版--迈克尔-西普塞.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E8%AE%A1%E7%AE%97%E7%90%86%E8%AE%BA%E5%AF%BC%E5%BC%95%EF%BC%88%E5%8E%9F%E4%B9%A6%E7%AC%AC3%E7%89%88%EF%BC%89-%E8%BF%88%E5%85%8B%E5%B0%94%C2%B7%E8%A5%BF%E6%99%AE%E5%A1%9E.pdf",
+    "filename": "计算理论导引（原书第3版）-迈克尔·西普塞.pdf",
+    "size": 162511456
+  },
+  {
+    "id": "诡秘之主-爱潜水的乌贼",
+    "title": "诡秘之主",
+    "authors": [
+      "爱潜水的乌贼"
+    ],
+    "tags": [],
+    "format": "epub",
+    "language": "zh-cn",
+    "cover": "./data/covers/诡秘之主-爱潜水的乌贼.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E8%AF%A1%E7%A7%98%E4%B9%8B%E4%B8%BB-%E7%88%B1%E6%BD%9C%E6%B0%B4%E7%9A%84%E4%B9%8C%E8%B4%BC.epub",
+    "filename": "诡秘之主-爱潜水的乌贼.epub",
+    "size": 28013276
+  },
+  {
+    "id": "逆向分析实战-冀云",
+    "title": "逆向分析实战",
+    "authors": [
+      "冀云"
+    ],
+    "tags": [],
+    "format": "pdf",
+    "pages": 285,
+    "cover": "./data/covers/逆向分析实战-冀云.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E9%80%86%E5%90%91%E5%88%86%E6%9E%90%E5%AE%9E%E6%88%98-%E5%86%80%E4%BA%91.pdf",
+    "filename": "逆向分析实战-冀云.pdf",
+    "size": 10109206
+  },
+  {
+    "id": "长安的荔枝-马伯庸",
     "title": "长安的荔枝",
     "authors": [
       "马伯庸"
     ],
     "tags": [],
+    "format": "epub",
     "language": "zh",
-    "cover": "./data/covers/长安的荔枝-马伯庸-z-library.jpg",
-    "url": "https://read.zhaoer.asia/r2/%E9%95%BF%E5%AE%89%E7%9A%84%E8%8D%94%E6%9E%9D%20(%E9%A9%AC%E4%BC%AF%E5%BA%B8)%20(Z-Library).epub",
-    "filename": "长安的荔枝 (马伯庸) (Z-Library).epub",
+    "cover": "./data/covers/长安的荔枝-马伯庸.jpg",
+    "url": "https://read.zhaoer.asia/r2/%E9%95%BF%E5%AE%89%E7%9A%84%E8%8D%94%E6%9E%9D-%E9%A9%AC%E4%BC%AF%E5%BA%B8.epub",
+    "filename": "长安的荔枝-马伯庸.epub",
     "size": 245752
   }
 ]
