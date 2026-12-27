@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "pdfjs-dist": "^3.11.174",
+    "playwright": "^1.66.1",
     "wrangler": "^3.90.0"
   },
   "engines": {
