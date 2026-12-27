@@ -7,6 +7,7 @@
 
 const LOADING_TIMEOUT_MS = 30_000;
 const AUTO_HIDE_MS = 3_200;
+const PAGE_RATIO = 3 / 4;
 const SETTINGS_KEY = 'ebook-reader-settings-v2';
 const FONT_STACK = '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
 
@@ -18,6 +19,8 @@ const SYSTEM_THEME = typeof window !== 'undefined'
 
 const DEFAULT_SETTINGS = {
   theme: SYSTEM_THEME,
+  mode: 'scroll',
+  spread: 'auto',
   fontSize: 100,
   lineHeight: 1.7,
   contentWidth: 88,
@@ -31,6 +34,7 @@ const THEME_COLORS = {
 
 let book = null;
 let rendition = null;
+let renditionHooks = [];
 let progress = null;
 let currentBookMeta = null;
 let readerFormat = 'epub';
@@ -42,9 +46,12 @@ let errorShown = false;
 let settingsOpen = false;
 let pdfDoc = null;
 let pdfPageNum = 1;
+let pagesPerView = 1;
 let pdfTotal = 0;
-let pdfRendering = false;
-let pdfPendingPage = null;
+let pdfPages = [];
+const pdfRenders = new Map();
+let pdfPagesObserver;
+let locationsReady = false;
 let touchStart = null;
 let ignoreClickUntil = 0;
 let readerSettings = loadReaderSettings();
@@ -61,6 +68,9 @@ const dom = {
   settingsClose: null,
   settingsSheet: null,
   settingsBackdrop: null,
+  modeButtons: [],
+  spreadSettings: null,
+  spreadButtons: [],
   themeOptions: [],
   fontSizeRange: null,
   lineHeightRange: null,
@@ -71,9 +81,6 @@ const dom = {
   pdfSettingsNote: null,
   prev: null,
   next: null,
-  prevZone: null,
-  centerZone: null,
-  nextZone: null,
   area: null,
   viewer: null,
   loading: null,
@@ -93,6 +100,8 @@ function loadReaderSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
     return {
+      mode: saved.mode === 'paged' ? 'paged' : 'scroll',
+      spread: ['single', 'double'].includes(saved.spread) ? saved.spread : 'auto',
       theme: THEME_COLORS[saved.theme] ? saved.theme : DEFAULT_SETTINGS.theme,
       fontSize: clamp(Number(saved.fontSize) || DEFAULT_SETTINGS.fontSize, 85, 135),
       lineHeight: clamp(Number(saved.lineHeight) || DEFAULT_SETTINGS.lineHeight, 1.4, 2.2),
@@ -127,6 +136,9 @@ function setDomReferences() {
   dom.settingsClose = $('reader-settings-close');
   dom.settingsSheet = $('reader-settings-sheet');
   dom.settingsBackdrop = $('reader-settings-backdrop');
+  dom.modeButtons = [...document.querySelectorAll('[data-mode]')];
+  dom.spreadSettings = $('spread-settings');
+  dom.spreadButtons = [...dom.spreadSettings.querySelectorAll('[data-spread]')];
   dom.themeOptions = [...document.querySelectorAll('[data-theme-choice]')];
   dom.fontSizeRange = $('font-size-range');
   dom.lineHeightRange = $('line-height-range');
@@ -137,9 +149,6 @@ function setDomReferences() {
   dom.pdfSettingsNote = $('pdf-settings-note');
   dom.prev = $('reader-prev');
   dom.next = $('reader-next');
-  dom.prevZone = $('reader-prev-zone');
-  dom.centerZone = $('reader-center-zone');
-  dom.nextZone = $('reader-next-zone');
   dom.area = $('reader-area');
   dom.viewer = $('viewer');
   dom.loading = $('reader-loading');
@@ -231,6 +240,43 @@ function setFormatUi() {
   if (dom.pdfSettingsNote) dom.pdfSettingsNote.hidden = !isPdf;
 }
 
+// CSS pixels reflect desktop browser zoom and split-screen windows. A short
+// landscape phone stays single-page even if its long edge exceeds 768px.
+function sizePages() {
+  const { clientWidth: width, clientHeight: height } = dom.area;
+  const phone = /iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent)
+    || width < 600 || (height < 500 && width < 960);
+  dom.spreadSettings.hidden = phone;
+  const autoSpread = width >= 768 && height >= 500;
+  const spread = readerSettings.spread === 'auto' ? autoSpread : readerSettings.spread === 'double';
+  pagesPerView = !phone && readerSettings.mode === 'paged' && spread ? 2 : 1;
+  dom.spreadButtons.forEach(button => {
+    const selected = button.dataset.spread === readerSettings.spread;
+    button.classList.toggle('is-active', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
+  dom.viewer.dataset.pages = String(pagesPerView);
+  const usable = readerFormat === 'pdf' ? width - 36 : width * readerSettings.contentWidth / 100;
+  // Integer page widths keep CSS columns and epub.js turn distances in sync.
+  const leaf = Math.floor(Math.min(usable / 2, (height - 24) * PAGE_RATIO));
+  dom.viewer.style.setProperty('--leaf-width', leaf + 'px');
+  dom.viewer.style.setProperty('--leaf-height', Math.round(leaf / PAGE_RATIO) + 'px');
+  dom.viewer.style.setProperty('--page-width', Math.floor(usable) + 'px');
+}
+
+function resizeReader() {
+  const previous = pagesPerView;
+  sizePages();
+  if (readerSettings.mode !== 'paged') return;
+  if (rendition?.manager?.isRendered()) {
+    if (previous !== pagesPerView) rendition.spread(pagesPerView === 2 ? 'auto' : 'none', 1);
+    rendition.resize();
+  } else if (pdfPages.length && previous !== pagesPerView) {
+    pdfGoTo(pdfPageNum);
+    refreshPdfPages();
+  }
+}
+
 function applyReaderSettings() {
   if (!dom.shell) return;
   dom.shell.dataset.theme = readerSettings.theme;
@@ -245,42 +291,58 @@ function applyReaderSettings() {
     option.setAttribute('aria-pressed', option.dataset.themeChoice === readerSettings.theme ? 'true' : 'false');
   });
 
-  if (rendition && readerFormat !== 'pdf') applyEpubTheme();
+  dom.modeButtons.forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.mode === readerSettings.mode));
+  });
+  sizePages();
+  if (rendition) rendition.getContents().forEach(applyEpubTheme);
 }
 
-function applyEpubTheme() {
-  if (!rendition || !rendition.themes) return;
-  const colors = THEME_COLORS[readerSettings.theme] || THEME_COLORS.paper;
-  const rules = {
-    'html, body': {
-      'background-color': `${colors.background} !important`,
-      color: `${colors.text} !important`,
-    },
-    body: {
-      color: `${colors.text} !important`,
-      'font-family': `${FONT_STACK} !important`,
-      'font-size': `${readerSettings.fontSize}% !important`,
-      'line-height': `${readerSettings.lineHeight} !important`,
-      width: `${readerSettings.contentWidth}% !important`,
-      'max-width': `${readerSettings.contentWidth}% !important`,
-      'margin-left': 'auto !important',
-      'margin-right': 'auto !important',
-      'padding-left': '0.7em !important',
-      'padding-right': '0.7em !important',
-    },
-    'p, li, blockquote': {
-      'line-height': `${readerSettings.lineHeight} !important`,
-    },
-    a: { color: `${colors.accent} !important` },
-    img: { 'max-width': '100% !important', height: 'auto !important' },
-  };
-  try {
-    rendition.themes.register('reader-user-preferences', rules);
-    rendition.themes.select('reader-user-preferences');
-    rendition.themes.fontSize(`${readerSettings.fontSize}%`);
-  } catch (e) {
-    console.warn('Could not apply EPUB reader settings', e);
-  }
+function applyEpubTheme(contents) {
+  // Leave the geometry of fixed-layout books to epub.js.
+  if (rendition.manager.layout.name === 'pre-paginated') return;
+  const colors = THEME_COLORS[readerSettings.theme];
+  const paged = readerSettings.mode === 'paged';
+  // In paged mode epub.js owns body width, column gap and padding. Changing
+  // any of them independently makes the next column drift into this page.
+  const scrollingLayout = paged ? '' : `
+    width: ${readerSettings.contentWidth}% !important;
+    max-width: 900px !important;
+    margin: 0 auto !important;
+    padding: 16px 0.7em 0 !important;
+  `;
+  contents.addStylesheetCss(`
+    html, body {
+      background-color: ${colors.background} !important;
+      color: ${colors.text} !important;
+    }
+    body {
+      ${scrollingLayout}
+      min-width: 0 !important;
+      box-sizing: border-box !important;
+      font: ${readerSettings.fontSize}%/${readerSettings.lineHeight} ${FONT_STACK} !important;
+      overflow-wrap: anywhere;
+    }
+    p, li, blockquote { line-height: ${readerSettings.lineHeight} !important; }
+    a { color: ${colors.accent} !important; }
+    /* A full-width illustration plus a paragraph indent spills into the next column. */
+    body :is(p, div, figure):has(> :is(img, svg):first-child, > a:first-child > img:first-child) {
+      text-indent: 0 !important;
+    }
+    body img, body svg, body video {
+      max-width: 100% !important;
+      height: auto !important;
+      max-height: ${paged ? 'calc(100vh - 72px)' : 'none'} !important;
+      break-inside: avoid;
+      object-fit: contain;
+    }
+    body figure, body table, body pre, body div {
+      box-sizing: border-box;
+      max-width: 100% !important;
+    }
+    body pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+    body table { overflow-wrap: anywhere; }
+  `, 'reader-preferences');
 }
 
 function openSettings() {
@@ -305,7 +367,50 @@ function closeSettings() {
   showChrome();
 }
 
+function enableModeButtons(enabled) {
+  dom.modeButtons.forEach(button => { button.disabled = !enabled; });
+}
+
+async function switchMode(mode) {
+  if (mode === readerSettings.mode) return;
+  enableModeButtons(false);
+  showChrome({ keepVisible: true });
+  clearTimeout(saveDebounce);
+  try {
+    const cfi = rendition?.currentLocation()?.start?.cfi;
+    readerSettings.mode = mode;
+    sizePages();
+    if (pdfDoc) {
+      pdfPagesObserver.disconnect();
+      for (const slot of pdfRenders.keys()) releasePdfPage(slot);
+      dom.viewer.classList.toggle('pdf-paged', mode === 'paged');
+      pdfGoTo(pdfPageNum);
+      // A page visible in both modes may not trigger another intersection.
+      await renderPdfPage(pdfPages[pdfPageNum - 1]);
+      pdfPages.forEach(slot => pdfPagesObserver.observe(slot));
+    } else {
+      await displayEpub(cfi);
+    }
+    applyReaderSettings();
+    saveReaderSettings();
+    enableModeButtons(true);
+    showChrome();
+  } catch (err) {
+    showError('切换阅读方式失败', err.message);
+  }
+}
+
 function wireSettings() {
+  dom.spreadButtons.forEach(button => {
+    button.addEventListener('click', () => {
+      readerSettings.spread = button.dataset.spread;
+      resizeReader();
+      saveReaderSettings();
+    });
+  });
+  dom.modeButtons.forEach(button => {
+    button.addEventListener('click', () => switchMode(button.dataset.mode));
+  });
   dom.settings.addEventListener('click', openSettings);
   dom.settingsClose.addEventListener('click', closeSettings);
   dom.settingsBackdrop.addEventListener('click', closeSettings);
@@ -331,10 +436,12 @@ function wireSettings() {
     readerSettings.contentWidth = Number(event.target.value);
     saveReaderSettings();
     applyReaderSettings();
+    if (readerSettings.mode === 'paged') rendition?.resize();
   });
 }
 
 function wireReaderGestures() {
+  wireContentGestures(dom.viewer);
   const guarded = (handler) => (event) => {
     if (Date.now() < ignoreClickUntil) return;
     handler(event);
@@ -342,24 +449,60 @@ function wireReaderGestures() {
   dom.back.addEventListener('click', goBack);
   dom.prev.addEventListener('click', guarded(() => turnPage('prev')));
   dom.next.addEventListener('click', guarded(() => turnPage('next')));
-  dom.prevZone.addEventListener('click', guarded(() => turnPage('prev')));
-  dom.nextZone.addEventListener('click', guarded(() => turnPage('next')));
-  dom.centerZone.addEventListener('click', guarded(toggleChrome));
   dom.errorRetry.addEventListener('click', () => window.location.reload());
   dom.errorBack.addEventListener('click', goBack);
 
-  dom.area.addEventListener('mousemove', (event) => {
-    const edge = 92;
-    if (event.clientY <= edge || event.clientY >= window.innerHeight - 120) showChrome();
+  document.addEventListener('keydown', handleReaderKey);
+}
+
+function handleReaderKey(event) {
+  if (event.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) {
+    if (event.key === 'Escape' && settingsOpen) closeSettings();
+    return;
+  }
+  if (event.key === 'Escape' && settingsOpen) {
+    closeSettings();
+    return;
+  }
+  if (settingsOpen || (event.key === ' ' && event.target.tagName === 'BUTTON')) return;
+  if (event.key === 'ArrowLeft') {
+    event.preventDefault();
+    turnPage('prev');
+  } else if (event.key === 'ArrowRight' || event.key === ' ') {
+    event.preventDefault();
+    turnPage('next');
+  } else if (event.key.toLowerCase() === 'm') {
+    event.preventDefault();
+    toggleChrome();
+  }
+}
+
+// Bind to the actual content instead of covering it with transparent buttons.
+// The browser handles vertical wheel/touch scrolling and text selection.
+function wireContentGestures(target) {
+  target.addEventListener('click', (event) => {
+    if (Date.now() < ignoreClickUntil || settingsOpen || errorShown || event.defaultPrevented) return;
+    if (event.target.closest('a, button, input, select, textarea') || event.view?.getSelection()?.toString()) return;
+    const left = event.view?.frameElement?.getBoundingClientRect().left || 0;
+    const x = (event.clientX + left) / window.innerWidth;
+    if (x < 0.27) turnPage('prev');
+    else if (x > 0.73) turnPage('next');
+    else toggleChrome();
   });
 
-  dom.area.addEventListener('touchstart', (event) => {
-    const touch = event.touches[0];
-    if (!touch) return;
-    touchStart = { x: touch.clientX, y: touch.clientY, time: Date.now() };
+  target.addEventListener('mousemove', (event) => {
+    const y = event.clientY + (event.view?.frameElement?.getBoundingClientRect().top || 0);
+    if (y <= 92 || y >= window.innerHeight - 120) showChrome();
+  });
+
+  target.addEventListener('touchstart', (event) => {
+    const touch = event.touches.length === 1 && event.touches[0];
+    touchStart = touch ? { x: touch.clientX, y: touch.clientY, time: Date.now() } : null;
   }, { passive: true, capture: true });
 
-  dom.area.addEventListener('touchend', (event) => {
+  target.addEventListener('touchcancel', () => { touchStart = null; });
+
+  target.addEventListener('touchend', (event) => {
     if (!touchStart) return;
     const touch = event.changedTouches[0];
     if (!touch) return;
@@ -367,33 +510,13 @@ function wireReaderGestures() {
     const dy = touch.clientY - touchStart.y;
     const elapsed = Date.now() - touchStart.time;
     touchStart = null;
-    if (elapsed < 700 && Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+    const horizontal = Math.abs(dx) > Math.abs(dy) * 1.2;
+    if (!errorShown && !settingsOpen && horizontal && elapsed < 700 && Math.abs(dx) > 42) {
       ignoreClickUntil = Date.now() + 500;
-      event.preventDefault();
+      if (event.cancelable) event.preventDefault();
       turnPage(dx < 0 ? 'next' : 'prev');
     }
   }, { passive: false, capture: true });
-
-  document.addEventListener('keydown', (event) => {
-    if (event.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) {
-      if (event.key === 'Escape' && settingsOpen) closeSettings();
-      return;
-    }
-    if (event.key === 'Escape' && settingsOpen) {
-      closeSettings();
-      return;
-    }
-    if (event.key === 'ArrowLeft') {
-      event.preventDefault();
-      turnPage('prev');
-    } else if (event.key === 'ArrowRight' || event.key === ' ') {
-      event.preventDefault();
-      turnPage('next');
-    } else if (event.key.toLowerCase() === 'm') {
-      event.preventDefault();
-      toggleChrome();
-    }
-  });
 }
 
 function wireProgress() {
@@ -404,7 +527,7 @@ function wireProgress() {
       pdfGoTo(Math.round(pct * Math.max(0, pdfTotal - 1)) + 1);
       return;
     }
-    if (!book || !book.locations || !book.locations.length()) return;
+    if (!locationsReady) return;
     const cfi = book.locations.cfiFromPercentage(pct);
     if (cfi && rendition) rendition.display(cfi);
   });
@@ -413,12 +536,24 @@ function wireProgress() {
 function turnPage(direction) {
   showChrome();
   if (readerFormat === 'pdf') {
-    pdfGoTo(pdfPageNum + (direction === 'next' ? 1 : -1));
+    const first = pdfSpreadStart();
+    const target = first + (direction === 'next' ? pagesPerView : -pagesPerView);
+    if (target >= 1 && target <= pdfTotal) pdfGoTo(target);
     return;
   }
-  if (!rendition) return;
-  const action = direction === 'next' ? rendition.next.bind(rendition) : rendition.prev.bind(rendition);
-  Promise.resolve(action()).catch((e) => console.warn(`Could not turn ${direction} page`, e));
+  if (readerSettings.mode === 'paged') {
+    if (rendition) {
+      const action = direction === 'next' ? rendition.next() : rendition.prev();
+      Promise.resolve(action).catch(err => console.warn('Could not turn page', err));
+    }
+    return;
+  }
+  const scroller = dom.viewer.querySelector('.epub-container');
+  if (!scroller) return;
+  scroller.scrollBy({
+    top: scroller.clientHeight * (direction === 'next' ? 0.88 : -0.88),
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  });
 }
 
 async function boot() {
@@ -447,6 +582,7 @@ async function boot() {
 
   if (readerFormat === 'pdf') await loadPdf(meta);
   else await loadBook(meta);
+  enableModeButtons(true);
 }
 
 async function loadPdf(meta) {
@@ -458,68 +594,136 @@ async function loadPdf(meta) {
   pdfDoc = await pdfjsLib.getDocument({ url: meta.url }).promise;
   pdfTotal = pdfDoc.numPages;
   let startPage = 1;
+  let offset = 0;
   if (progress) {
     try {
       const saved = await progress.get(meta.id);
-      if (saved && typeof saved.cfi === 'string' && saved.cfi.startsWith('page:')) {
-        startPage = parseInt(saved.cfi.slice(5), 10) || 1;
+      if (saved?.cfi?.startsWith('page:')) {
+        startPage = clamp(parseInt(saved.cfi.slice(5), 10) || 1, 1, pdfTotal);
+        offset = saved.pageOffset || 0;
       }
-    } catch (e) { /* ignore a local progress read failure */ }
+    } catch (e) { /* start at the first page if local storage fails */ }
   }
-  startPage = clamp(startPage, 1, pdfTotal);
+
+  // Reserve space for every page but only allocate canvases near the viewport.
+  const first = await pdfDoc.getPage(1);
+  const { width, height } = first.getViewport({ scale: 1 });
   dom.viewer.classList.add('pdf-mode');
-  dom.viewer.innerHTML = '<canvas id="pdf-canvas"></canvas>';
-  await renderPdfPage(startPage);
+  dom.viewer.classList.toggle('pdf-paged', readerSettings.mode === 'paged');
+  pdfPages = Array.from({ length: pdfTotal }, (_, index) => {
+    const slot = document.createElement('div');
+    slot.className = 'pdf-page';
+    slot.dataset.page = String(index + 1);
+    slot.style.aspectRatio = `${width} / ${height}`;
+    slot.style.setProperty('--page-ratio', width / height);
+    return slot;
+  });
+  dom.viewer.replaceChildren(...pdfPages);
+  pdfGoTo(startPage, offset);
+  pdfPagesObserver = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting) renderPdfPage(target);
+      else releasePdfPage(target);
+    }
+  }, { root: dom.viewer, rootMargin: '100% 0px' });
+  pdfPages.forEach(slot => pdfPagesObserver.observe(slot));
+  await renderPdfPage(pdfPages[startPage - 1]);
   clearLoadingTimeout();
   hideLoading();
   showChrome();
+
+  let frame;
+  dom.viewer.addEventListener('scroll', () => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = null;
+      updateScrolledPdfPage();
+    });
+  }, { passive: true });
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(refreshPdfPages, 160);
+  });
 }
 
-function pdfGoTo(page) {
-  if (!pdfDoc) return;
-  const target = clamp(page, 1, pdfTotal);
-  if (target === pdfPageNum && document.getElementById('pdf-canvas')) return;
-  renderPdfPage(target);
-}
-
-async function renderPdfPage(pageNumber) {
-  if (!pdfDoc) return;
-  if (pdfRendering) {
-    pdfPendingPage = pageNumber;
-    return;
+function refreshPdfPages() {
+  for (const slot of [...pdfRenders.keys()]) {
+    releasePdfPage(slot);
+    if (slot.clientWidth) renderPdfPage(slot);
   }
-  pdfRendering = true;
-  setLoading(`正在渲染第 ${pageNumber} / ${pdfTotal} 页…`);
-  try {
-    const page = await pdfDoc.getPage(pageNumber);
-    const base = page.getViewport({ scale: 1 });
-    const availW = Math.max(200, dom.viewer.clientWidth - 24);
-    const availH = Math.max(200, dom.viewer.clientHeight - 16);
-    const scale = Math.min(availW / base.width, availH / base.height);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const viewport = page.getViewport({ scale: scale * dpr });
-    const canvas = document.getElementById('pdf-canvas');
-    if (!canvas) return;
-    canvas.width = Math.floor(viewport.width);
-    canvas.height = Math.floor(viewport.height);
-    canvas.style.width = `${Math.floor(viewport.width / dpr)}px`;
-    canvas.style.height = `${Math.floor(viewport.height / dpr)}px`;
-    const context = canvas.getContext('2d');
-    await page.render({ canvasContext: context, viewport }).promise;
-    pdfPageNum = pageNumber;
-    updatePdfProgressUI();
+}
+
+function pdfSpreadStart() {
+  return pdfPageNum - (pdfPageNum - 1) % pagesPerView;
+}
+
+function pdfGoTo(page, offset = 0) {
+  if (!pdfPages.length) return;
+  dom.viewer.querySelectorAll('.current').forEach(slot => slot.classList.remove('current'));
+  pdfPageNum = clamp(page, 1, pdfTotal);
+  const slot = pdfPages[pdfPageNum - 1];
+  if (readerSettings.mode === 'paged') {
+    const first = pdfSpreadStart() - 1;
+    for (const pageSlot of pdfPages.slice(first, first + pagesPerView)) pageSlot.classList.add('current');
     savePdfProgress();
-  } catch (e) {
-    console.error('pdf render failed', e);
-    showError('PDF 渲染失败', e && e.message ? e.message : String(e));
-  } finally {
-    pdfRendering = false;
-    hideLoading();
-    if (pdfPendingPage != null) {
-      const pending = pdfPendingPage;
-      pdfPendingPage = null;
-      renderPdfPage(pending);
+  } else {
+    dom.viewer.scrollTop = slot.offsetTop - 12 + offset * slot.offsetHeight;
+  }
+  updatePdfProgressUI();
+}
+
+function updateScrolledPdfPage() {
+  if (readerSettings.mode === 'paged') return;
+  // Locate the page near the top third, including differently sized PDF pages.
+  const y = dom.viewer.scrollTop + dom.viewer.clientHeight / 3;
+  let low = 0;
+  let high = pdfPages.length - 1;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (pdfPages[mid].offsetTop <= y) low = mid;
+    else high = mid - 1;
+  }
+  const atEnd = dom.viewer.scrollTop + dom.viewer.clientHeight >= dom.viewer.scrollHeight - 1;
+  pdfPageNum = atEnd ? pdfTotal : low + 1;
+  updatePdfProgressUI();
+  clearTimeout(saveDebounce);
+  saveDebounce = setTimeout(savePdfProgress, 300);
+}
+
+function releasePdfPage(slot) {
+  const render = pdfRenders.get(slot);
+  if (!render) return;
+  render.task?.cancel();
+  pdfRenders.delete(slot);
+  slot.replaceChildren();
+}
+
+async function renderPdfPage(slot) {
+  if (pdfRenders.has(slot)) return;
+  const render = {};
+  pdfRenders.set(slot, render);
+  try {
+    const page = await pdfDoc.getPage(Number(slot.dataset.page));
+    if (pdfRenders.get(slot) !== render || !slot.clientWidth) {
+      if (pdfRenders.get(slot) === render) releasePdfPage(slot);
+      return;
     }
+
+    const base = page.getViewport({ scale: 1 });
+    slot.style.setProperty('--page-ratio', base.width / base.height);
+    slot.style.aspectRatio = `${base.width} / ${base.height}`;
+    const scale = slot.clientWidth / base.width * Math.min(window.devicePixelRatio || 1, 2);
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    canvas.setAttribute('aria-label', `第 ${slot.dataset.page} 页`);
+    render.task = page.render({ canvasContext: canvas.getContext('2d'), viewport });
+    await render.task.promise;
+    if (pdfRenders.get(slot) === render) slot.replaceChildren(canvas);
+  } catch (e) {
+    if (pdfRenders.get(slot) === render) showError('PDF 渲染失败', e.message);
   }
 }
 
@@ -527,14 +731,19 @@ function updatePdfProgressUI() {
   const pct = pdfTotal ? pdfPageNum / pdfTotal : 0;
   dom.progressRange.value = String(Math.round(pct * 100));
   dom.progressText.textContent = `${Math.round(pct * 100)}%`;
-  dom.chapterText.textContent = `第 ${pdfPageNum} / ${pdfTotal} 页`;
+  const first = pdfSpreadStart();
+  const last = Math.min(pdfTotal, first + pagesPerView - 1);
+  const label = first === last ? first : `${first}–${last}`;
+  dom.chapterText.textContent = `第 ${label} / ${pdfTotal} 页`;
   dom.locationsLabel.textContent = `${pdfTotal} 页`;
 }
 
 function savePdfProgress() {
-  if (!progress || !currentBookMeta) return;
-  const percentage = pdfTotal ? pdfPageNum / pdfTotal : 0;
-  progress.set(currentBookMeta.id, { cfi: `page:${pdfPageNum}`, percentage })
+  const slot = pdfPages[pdfPageNum - 1];
+  if (!progress || !slot?.offsetHeight) return;
+  const percentage = pdfPageNum / pdfTotal;
+  const pageOffset = readerSettings.mode === 'paged' ? 0 : (dom.viewer.scrollTop - slot.offsetTop + 12) / slot.offsetHeight;
+  progress.set(currentBookMeta.id, { cfi: `page:${pdfPageNum}`, percentage, pageOffset })
     .catch((e) => console.warn('persist pdf progress failed', e));
 }
 
@@ -548,14 +757,6 @@ async function loadBook(meta) {
 
   await book.ready;
   setLoading('正在打开第一页…');
-  rendition = book.renderTo('viewer', {
-    width: '100%',
-    height: '100%',
-    flow: 'paginated',
-    manager: 'default',
-    snap: true,
-  });
-
   let startCfi;
   if (progress) {
     try {
@@ -564,54 +765,72 @@ async function loadBook(meta) {
     } catch (e) { /* ignore a local progress read failure */ }
   }
 
-  await rendition.display(startCfi);
+  await displayEpub(startCfi);
   clearLoadingTimeout();
   hideLoading();
-  applyEpubTheme();
   showChrome();
 
-  rendition.on('relocated', onRelocated);
-  book.on('online', () => console.log('book online'));
-  book.on('offline', () => console.log('book offline'));
-
-  const current = rendition.currentLocation();
-  if (book.locations.length()) {
-    updateProgressUI(book.locations.percentageFromCfi(current.start.cfi), currentLocationLabel(current));
-  } else {
-    dom.progressText.textContent = '—';
-    dom.chapterText.textContent = currentLocationLabel(current);
-  }
   generateLocationsInBackground();
 }
 
-function generateLocationsInBackground() {
-  if (!book) return;
-  (async () => {
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      setLoading('正在准备精确进度…');
-      await book.locations.generate(800);
-      hideLoading();
-      const current = rendition && rendition.currentLocation();
-      if (current && book.locations.length()) {
-        updateProgressUI(book.locations.percentageFromCfi(current.start.cfi), currentLocationLabel(current));
-      }
-    } catch (e) {
-      console.warn('locations.generate failed; progress slider will be inaccurate', e);
-      hideLoading();
-    }
-  })();
+async function displayEpub(cfi) {
+  // Each manager registers bound callbacks on the shared spine. Remove only
+  // the previous rendition's callbacks before replacing it.
+  const hooks = book.spine.hooks.content;
+  if (rendition) {
+    rendition.off('relocated', onRelocated);
+    renditionHooks.forEach(hook => hooks.deregister(hook));
+    rendition.destroy();
+  }
+  const previous = new Set(hooks.list());
+  const paged = readerSettings.mode === 'paged';
+  dom.viewer.classList.toggle('epub-paged', paged);
+  rendition = book.renderTo('viewer', {
+    width: '100%',
+    height: '100%',
+    flow: paged ? 'paginated' : 'scrolled-continuous',
+    manager: paged ? 'default' : 'continuous',
+    spread: pagesPerView === 2 ? 'auto' : 'none',
+    minSpreadWidth: 1,
+    snap: false,
+  });
+  renditionHooks = hooks.list().filter(hook => !previous.has(hook));
+  rendition.hooks.content.register((contents) => {
+    applyEpubTheme(contents);
+    wireContentGestures(contents.document);
+    contents.document.addEventListener('keydown', handleReaderKey);
+  });
+
+  await rendition.display(cfi);
+  rendition.on('relocated', onRelocated);
+  onRelocated(rendition.currentLocation());
+}
+
+async function generateLocationsInBackground() {
+  // epub.js exposes a partial list while generating. Only use it once complete.
+  dom.progressRange.disabled = true;
+  dom.locationsLabel.textContent = '正在计算进度…';
+  try {
+    await book.locations.generate(800);
+    locationsReady = book.locations.length() > 1;
+    dom.progressRange.disabled = !locationsReady;
+    dom.locationsLabel.textContent = '';
+    onRelocated(rendition.currentLocation());
+  } catch (e) {
+    dom.locationsLabel.textContent = '已按阅读位置记录进度';
+    console.warn('locations.generate failed', e);
+  }
 }
 
 function onRelocated(location) {
+  if (!location?.start?.cfi) return;
   const label = currentLocationLabel(location);
-  if (!book || !book.locations.length()) {
+  const pct = locationsReady ? book.locations.percentageFromCfi(location.start.cfi) : 0;
+  if (locationsReady) updateProgressUI(pct, label);
+  else {
     dom.chapterText.textContent = label;
-    updateProgressUI(0, label);
-    return;
+    dom.progressText.textContent = '—';
   }
-  const pct = book.locations.percentageFromCfi(location.start.cfi);
-  updateProgressUI(pct, label);
   scheduleSave(location, pct);
 }
 
@@ -650,6 +869,7 @@ async function persist(location, pct) {
 }
 
 function flushProgress() {
+  clearTimeout(saveDebounce);
   if (pdfDoc) {
     savePdfProgress();
     return;
@@ -657,7 +877,7 @@ function flushProgress() {
   if (!rendition) return;
   try {
     const location = rendition.currentLocation();
-    const pct = book && book.locations && book.locations.length()
+    const pct = locationsReady
       ? book.locations.percentageFromCfi(location.start.cfi)
       : 0;
     persist(location, pct);
@@ -666,6 +886,7 @@ function flushProgress() {
 
 document.addEventListener('DOMContentLoaded', () => {
   setDomReferences();
+  window.addEventListener('resize', resizeReader);
   applyReaderSettings();
   wireSettings();
   wireReaderGestures();

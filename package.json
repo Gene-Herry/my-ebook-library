@@ -7,9 +7,10 @@
     "postinstall": "node scripts/sync-vendor.js",
     "build": "node scripts/build-index.js",
     "build:watch": "node scripts/build-index.js --watch",
-    "dev": "node scripts/build-index.js && npx wrangler pages dev public --d1= --port 8788",
-    "deploy": "node scripts/build-index.js && npx wrangler pages deploy public",
-    "deploy:prod": "node scripts/build-index.js && npx wrangler pages deploy public --project-name my-ebook-library"
+    "dev": "node scripts/build-index.js --local && node scripts/serve-local.js",
+    "verify:local": "node scripts/verify-local.js",
+    "deploy": "node scripts/build-index.js --production && npx wrangler pages deploy public",
+    "deploy:prod": "node scripts/build-index.js --production && npx wrangler pages deploy public --project-name my-ebook-library"
   },
   "dependencies": {
     "epub2": "^3.0.2",

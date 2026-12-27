@@ -58,90 +58,113 @@ a { color: inherit; text-decoration: none; }
   z-index: 10;
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border);
-  padding: 14px 24px;
+}
+
+.library-toolbar,
+.main {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 16px 24px;
+}
+
+.library-toolbar,
+#library-filters:not([hidden]) {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 16px;
-  box-shadow: var(--shadow);
 }
 
 .app-title {
-  font-size: 18px;
-  font-weight: 600;
   display: flex;
   align-items: center;
-  gap: 8px;
-  color: var(--accent);
+  gap: 10px;
+  margin: 0;
+  font-size: 21px;
+  letter-spacing: -0.5px;
+  white-space: nowrap;
 }
 
-.app-title-icon { font-size: 22px; }
+.library-toolbar svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 
 .search-box {
-  flex: 1;
-  max-width: 480px;
   position: relative;
+  width: min(100%, 440px);
+}
+
+.search-box svg {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translateY(-50%);
+  stroke: var(--text-dim);
+  pointer-events: none;
 }
 
 .search-box input {
   width: 100%;
-  padding: 8px 12px 8px 36px;
+  padding: 10px 12px 10px 40px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 10px;
   background: var(--bg);
   color: var(--text);
-  font-size: 14px;
-  outline: none;
-  transition: border-color 0.15s;
+  font: inherit;
+  font-size: 15px;
 }
 
-.search-box input:focus { border-color: var(--accent); }
-
-.search-box::before {
-  content: "🔍";
-  position: absolute;
-  left: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 14px;
-  opacity: 0.5;
+.search-box input:focus,
+.filter-bar button:focus-visible,
+.book-card:focus-visible,
+#reset-filters:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
+
+#library-filters { margin: 4px 0 20px; }
 
 .filter-bar {
   display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  flex-wrap: wrap;
+  gap: 4px;
 }
 
-.filter-chip {
-  padding: 5px 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--bg-elev);
+.filter-bar button,
+#reset-filters {
+  min-height: 36px;
+  padding: 6px 15px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
   color: var(--text-dim);
-  font-size: 13px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 550;
   cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.15s;
 }
 
-.filter-chip:hover { background: var(--bg-hover); color: var(--text); }
-.filter-chip.active { background: var(--accent); color: white; border-color: var(--accent); }
+.filter-bar button:hover { background: var(--bg-hover); }
+.filter-bar button[aria-pressed="true"],
+#reset-filters {
+  background: var(--text);
+  color: var(--bg-elev);
+}
 
 .app-stats {
-  margin-left: auto;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-dim);
-  white-space: nowrap;
 }
 
 /* ---------- Book Grid (calibre-style) ---------- */
-
-.main {
-  padding: 24px;
-  max-width: 1400px;
-  margin: 0 auto;
-}
 
 .book-grid {
   display: grid;
@@ -150,10 +173,18 @@ a { color: inherit; text-decoration: none; }
 }
 
 @media (max-width: 600px) {
-  .book-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 16px; }
+  .library-toolbar, .main { padding: 12px 16px; }
+  .library-toolbar { flex-direction: column; align-items: stretch; gap: 12px; }
+  .app-title { font-size: 19px; }
+  .search-box { width: 100%; }
+  .search-box input { font-size: 16px; }
+  #library-filters { margin: 0 0 14px; }
+  .filter-bar button { padding: 6px 11px; min-height: 40px; }
+  .book-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 20px 16px; }
 }
 
 .book-card {
+  min-width: 0;
   cursor: pointer;
   transition: transform 0.15s;
 }
@@ -229,12 +260,6 @@ a { color: inherit; text-decoration: none; }
 }
 
 .book-empty h2 { color: var(--text); margin-bottom: 8px; }
-.book-empty code {
-  background: var(--bg-elev);
-  padding: 2px 6px;
-  border-radius: 3px;
-  font-size: 13px;
-}
 
 /* ---------- Reader ---------- */
 
@@ -251,7 +276,7 @@ a { color: inherit; text-decoration: none; }
   position: relative;
   display: block;
   height: 100dvh;
-  min-height: 420px;
+  min-height: 0;
   overflow: hidden;
   isolation: isolate;
   background: var(--reader-bg);
@@ -313,7 +338,42 @@ a { color: inherit; text-decoration: none; }
   min-width: 40px;
 }
 
-.reader-topbar-actions { justify-content: flex-end; }
+.reader-topbar-actions { justify-content: flex-end; flex-shrink: 0; }
+
+.reader-modes {
+  display: flex;
+  background: var(--reader-bg);
+  padding: 2px;
+  border: 1px solid var(--reader-border);
+  border-radius: 10px;
+}
+
+.reader-modes button {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--reader-text);
+  background: transparent;
+  padding: 0 10px;
+  height: 32px;
+  border: 0;
+  border-radius: 7px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.reader-modes button[aria-pressed="true"] {
+  background: var(--reader-text);
+  color: var(--reader-bg);
+}
+
+.reader-modes button:disabled { opacity: 0.65; }
+
+@media (max-width: 600px) {
+  .reader-topbar { gap: 6px; }
+  .reader-topbar-actions { gap: 2px; }
+  .reader-modes button { padding: 0 7px; }
+}
 
 .reader-heading {
   min-width: 0;
@@ -401,24 +461,36 @@ a { color: inherit; text-decoration: none; }
   overflow: hidden;
   background: var(--reader-bg);
   color: var(--reader-text);
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 
-.reader-tap-zone {
+.reader-viewport.epub-paged {
+  width: min(var(--page-width), 960px);
+  margin: 0 auto;
+}
+
+.reader-viewport.epub-paged[data-pages="2"] {
   position: absolute;
-  z-index: 5;
-  top: 0;
-  bottom: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  touch-action: manipulation;
+  inset: 0;
+  width: calc(2 * var(--leaf-width));
+  height: var(--leaf-height);
+  margin: auto;
 }
 
-.reader-tap-zone-prev { left: 0; width: 27%; }
-.reader-tap-zone-center { left: 27%; width: 46%; }
-.reader-tap-zone-next { right: 0; width: 27%; }
+.epub-paged[data-pages="2"]::after {
+  content: "";
+  position: absolute;
+  inset: 3% auto 3% 50%;
+  width: 1px;
+  background: var(--reader-border);
+  pointer-events: none;
+}
+
+.reader-viewport:not(.epub-paged) .epub-container {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior-y: contain;
+}
 
 .reader-bottombar {
   bottom: 0;
@@ -745,6 +817,8 @@ a { color: inherit; text-decoration: none; }
   transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
 }
 
+.reader-spread-options .reader-theme-option { min-height: 42px; }
+
 .reader-theme-option:hover,
 .reader-theme-option:focus-visible,
 .reader-theme-option.is-active { background: var(--reader-accent-soft); border-color: var(--reader-accent); }
@@ -803,20 +877,40 @@ a { color: inherit; text-decoration: none; }
 /* ---------- PDF reader ---------- */
 
 .reader-viewport.pdf-mode {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: auto;
-  padding: 8px;
-  box-sizing: border-box;
+  position: relative;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: 12px;
 }
 
-#pdf-canvas {
-  display: block;
+.pdf-page {
+  width: min(100%, 920px);
+  margin: 0 auto;
   background: #fff;
-  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.3);
-  max-width: 100%;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.16);
 }
+
+.pdf-mode:not(.pdf-paged) .pdf-page + .pdf-page { margin-top: 12px; }
+
+.reader-viewport.pdf-paged {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.reader-viewport.pdf-paged[data-pages="2"] {
+  grid-template-columns: repeat(2, var(--leaf-width));
+  justify-content: center;
+  gap: 12px;
+}
+
+.pdf-paged[data-pages="2"] .current {
+  width: min(100%, var(--leaf-height) * var(--page-ratio));
+}
+
+.pdf-paged .pdf-page:not(.current) { display: none; }
+.pdf-paged .current { width: min(100%, (100dvh - 24px) * var(--page-ratio)); }
+.pdf-page canvas { display: block; width: 100%; height: 100%; }
 
 .book-format-badge {
   position: absolute;

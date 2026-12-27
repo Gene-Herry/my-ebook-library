@@ -11,7 +11,7 @@ const STORE = 'progress';
 
 /**
  * ProgressStore — minimal async wrapper around IndexedDB.
- * Stored shape: { id: <bookId>, cfi, percentage, updatedAt }
+ * Stored shape: { id: <bookId>, cfi, percentage, pageOffset?, updatedAt }
  */
 class ProgressStore {
   static async open() {
@@ -45,8 +45,8 @@ class ProgressStore {
   }
 
   /** Persist progress for a book. */
-  async set(id, { cfi, percentage }) {
-    const record = { id, cfi, percentage, updatedAt: Date.now() };
+  async set(id, { cfi, percentage, pageOffset }) {
+    const record = { id, cfi, percentage, pageOffset, updatedAt: Date.now() };
     return new Promise((resolve, reject) => {
       const req = this._tx('readwrite').put(record);
       req.onsuccess = () => resolve(record);

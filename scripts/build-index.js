@@ -1,7 +1,7 @@
 /* ============================================================
    scripts/build-index.js
-   Scan `books/` for .epub files, extract metadata + cover,
-   output public/data/books.json and public/data/covers/<id>.<ext>
+   Scan `books/` for EPUBs and PDFs, extract metadata + covers.
+   --local always builds in dist/local, even with production env vars.
 
    Three modes, picked by env vars (priority order):
      1. PAGES_BASE set       → books are served via Pages Function proxy
@@ -11,8 +11,7 @@
      2. R2_PUBLIC_BASE set   → books are served directly from a public R2
                                 custom domain. Requires CORS configured
                                 on the R2 bucket.
-     3. neither set          → copy epubs into public/books/ for local dev
-                                with `wrangler pages dev`.
+     3. neither set          → local index, served by scripts/serve-local.js
 
    Usage:
      node scripts/build-index.js
@@ -29,18 +28,15 @@ const sharp = require('sharp');
 
 const ROOT = path.resolve(__dirname, '..');
 const BOOKS_DIR = path.join(ROOT, 'books');
-const PUBLIC_DIR = path.join(ROOT, 'public');
-const DATA_DIR = path.join(PUBLIC_DIR, 'data');
+const forceLocal = process.argv.includes('--local');
+const PAGES_BASE = forceLocal ? '' : process.env.PAGES_BASE || '';
+const R2_BASE = forceLocal || PAGES_BASE ? '' : process.env.R2_PUBLIC_BASE || '';
+const LOCAL = !PAGES_BASE && !R2_BASE;
+const DATA_DIR = path.join(ROOT, LOCAL ? 'dist/local' : 'public', 'data');
 const COVERS_DIR = path.join(DATA_DIR, 'covers');
 const BOOKS_JSON = path.join(DATA_DIR, 'books.json');
 const PDFINFO = path.join(__dirname, 'pdfinfo.py');
 const PYTHON = process.env.PYTHON || 'python3';
-
-// Where the actual epub files will be served from at runtime.
-const PAGES_BASE = process.env.PAGES_BASE || '';
-const R2_BASE = !PAGES_BASE ? (process.env.R2_PUBLIC_BASE || '') : '';
-const COPY_LOCAL = !PAGES_BASE && !R2_BASE;
-const LOCAL_BOOKS_DIR = path.join(PUBLIC_DIR, 'books');
 
 const slugify = (s) =>
   String(s)
@@ -107,7 +103,7 @@ async function buildCover(id, cover) {
   return `./data/covers/${id}.jpg`;
 }
 
-function epubUrl(filename) {
+function bookUrl(filename) {
   if (PAGES_BASE) {
     return `${PAGES_BASE.replace(/\/+$/, '')}/r2/${encodeURIComponent(filename)}`;
   }
@@ -155,7 +151,7 @@ async function processOne(file) {
     identifier: epub.metadata.identifier || undefined,
     description: description || undefined,
     cover: coverPath,
-    url: epubUrl(filename),
+    url: bookUrl(filename),
     filename,
     size: fs.statSync(file).size,
   };
@@ -179,7 +175,7 @@ function processPdf(file) {
     format: 'pdf',
     pages: info.pages || undefined,
     cover: info.cover ? `./data/covers/${id}.jpg` : null,
-    url: epubUrl(filename),
+    url: bookUrl(filename),
     filename,
     size: fs.statSync(file).size,
   };
@@ -189,35 +185,19 @@ function processFile(file) {
   return /\.pdf$/i.test(file) ? processPdf(file) : processOne(file);
 }
 
-async function copyEpubForLocalDev(files) {
-  ensureDir(LOCAL_BOOKS_DIR);
-  for (const file of files) {
-    const dest = path.join(LOCAL_BOOKS_DIR, path.basename(file));
-    if (fs.existsSync(dest) && fs.statSync(dest).size === fs.statSync(file).size) continue;
-    fs.copyFileSync(file, dest);
-    console.log(`  · copied ${path.basename(file)} -> public/books/`);
-  }
-}
-
 async function main() {
-  if (!fs.existsSync(BOOKS_DIR) || fs.readdirSync(BOOKS_DIR).filter((n) => !n.startsWith('.')).length === 0) {
-    console.error(`No books found in ${BOOKS_DIR}`);
-    console.error('Drop .epub files in there and re-run.');
-    process.exit(1);
+  if (LOCAL && process.argv.includes('--production')) {
+    throw new Error('Set PAGES_BASE or R2_PUBLIC_BASE before deploying.');
   }
 
-  ensureDir(DATA_DIR);
-  ensureDir(COVERS_DIR);
-  // Clean covers dir to avoid orphans.
-  fs.rmSync(COVERS_DIR, { recursive: true, force: true });
-  ensureDir(COVERS_DIR);
-
-  const files = await fg(['*.epub', '*.ePub', '*.pdf'], { cwd: BOOKS_DIR, caseSensitiveMatch: false, absolute: true });
+  const files = await fg(['*.epub', '*.pdf'], {
+    cwd: BOOKS_DIR, caseSensitiveMatch: false, absolute: true, followSymbolicLinks: false,
+  });
   if (!files.length) {
-    console.error('No .epub/.pdf files in books/.');
-    process.exit(1);
+    throw new Error('No .epub/.pdf files in books/.');
   }
 
+  ensureDir(COVERS_DIR);
   console.log(`Found ${files.length} file(s). Building index…`);
   const books = [];
   for (const file of files) {
@@ -230,6 +210,9 @@ async function main() {
     }
   }
 
+  if (books.length !== files.length) {
+    throw new Error(`Failed to index ${files.length - books.length} book(s). Keeping the previous index.`);
+  }
   books.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
 
   fs.writeFileSync(BOOKS_JSON, JSON.stringify(books, null, 2));
@@ -241,8 +224,7 @@ async function main() {
   } else if (R2_BASE) {
     console.log(`Mode: R2 public domain (R2_PUBLIC_BASE=${R2_BASE})`);
   } else {
-    console.log('Mode: local dev — copying epubs to public/books/.');
-    await copyEpubForLocalDev(files);
+    console.log('Mode: local preview — serving originals directly from books/.');
   }
 
   console.log(`\nDone. ${books.length} book(s) indexed.`);
