@@ -32,3 +32,6 @@ books/*.pdf
 .idea/
 *.swp
 *.swo
+
+# local Astra reader experiment copy (contains a books -> ~/Downloads symlink for local testing)
+my-ebook-library-reader-modern/
