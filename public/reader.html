@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Reader · My Library</title>
-  <link rel="stylesheet" href="./css/style.css?v=20261228" />
+  <link rel="stylesheet" href="./css/style.css?v=20261228a" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📖</text></svg>" />
 
   <!-- JSZip: epub.min.js (UMD build) expects a global window.JSZip. -->
@@ -77,6 +77,26 @@
       </div>
     </footer>
 
+    <div id="translate-actions" class="translate-actions" hidden>
+      <select id="translate-direction" aria-label="翻译方向">
+        <option value="en">英语 → 中文</option>
+        <option value="zh">中文 → 英语</option>
+      </select>
+      <button type="button" class="reader-primary-button" id="translate-selection">翻译</button>
+      <small>点击后仅将选中文字发送至 Cloudflare</small>
+    </div>
+    <dialog id="translation" aria-labelledby="translation-label">
+      <article>
+        <div class="reader-sheet-header">
+          <h2 id="translation-label">翻译</h2>
+          <button type="button" class="reader-icon-button" id="translation-close" aria-label="关闭翻译">×</button>
+        </div>
+        <p id="translation-source" dir="auto"></p>
+        <p id="translation-result" aria-live="polite" dir="auto"></p>
+        <button id="translation-retry" type="button" class="reader-primary-button" hidden>重试</button>
+      </article>
+    </dialog>
+
     <div id="reader-settings-backdrop" class="reader-sheet-backdrop" hidden></div>
     <aside id="reader-settings-sheet" class="reader-settings-sheet" aria-label="阅读设置" aria-hidden="true" hidden>
       <div class="reader-sheet-handle" aria-hidden="true"></div>
@@ -129,6 +149,7 @@
   </div>
 
   <script src="./js/progress.js?v=20261228"></script>
-  <script src="./js/reader.js?v=20261228"></script>
+  <script src="./js/translation.js?v=1"></script>
+  <script src="./js/reader.js?v=20261228a"></script>
 </body>
 </html>

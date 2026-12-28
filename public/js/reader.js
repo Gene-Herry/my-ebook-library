@@ -34,6 +34,7 @@ const THEME_COLORS = {
 
 let book = null;
 let rendition = null;
+let translations;
 let renditionHooks = [];
 let progress = null;
 let currentBookMeta = null;
@@ -346,6 +347,7 @@ function applyEpubTheme(contents) {
 }
 
 function openSettings() {
+  translations?.dismiss();
   if (!dom.settingsSheet) return;
   settingsOpen = true;
   clearTimeout(chromeTimer);
@@ -456,6 +458,7 @@ function wireReaderGestures() {
 }
 
 function handleReaderKey(event) {
+  if (translations?.open) return;
   if (event.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) {
     if (event.key === 'Escape' && settingsOpen) closeSettings();
     return;
@@ -496,6 +499,7 @@ function wireContentGestures(target) {
   });
 
   target.addEventListener('touchstart', (event) => {
+    if (!event.touches) return; // epub.js forwards synthetic touchstart without a touch list.
     const touch = event.touches.length === 1 && event.touches[0];
     touchStart = touch ? { x: touch.clientX, y: touch.clientY, time: Date.now() } : null;
   }, { passive: true, capture: true });
@@ -504,6 +508,7 @@ function wireContentGestures(target) {
 
   target.addEventListener('touchend', (event) => {
     if (!touchStart) return;
+    if (event.target.ownerDocument?.getSelection()?.toString()) { touchStart = null; return; }
     const touch = event.changedTouches[0];
     if (!touch) return;
     const dx = touch.clientX - touchStart.x;
@@ -765,6 +770,7 @@ async function loadBook(meta) {
     } catch (e) { /* ignore a local progress read failure */ }
   }
 
+  translations = createTranslation(dom.viewer);
   await displayEpub(startCfi);
   clearLoadingTimeout();
   hideLoading();
@@ -801,7 +807,9 @@ async function displayEpub(cfi) {
     contents.document.addEventListener('keydown', handleReaderKey);
   });
 
+  const restoreTranslations = translations.bind(rendition);
   await rendition.display(cfi);
+  restoreTranslations();
   rendition.on('relocated', onRelocated);
   onRelocated(rendition.currentLocation());
 }

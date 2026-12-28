@@ -926,3 +926,43 @@ a { color: inherit; text-decoration: none; }
   border: 1px solid rgba(255, 255, 255, 0.35);
   pointer-events: none;
 }
+
+/* Temporary EPUB translations */
+.translate-actions {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  background: var(--reader-surface-solid);
+  border: 1px solid var(--reader-border);
+  padding: 8px 12px;
+  border-radius: 16px;
+  box-shadow: var(--reader-shadow);
+  text-align: center;
+}
+.translate-actions select { background: transparent; color: inherit; border: 0; padding: 8px; font-size: 16px; }
+.translate-actions small { display: block; margin-top: 5px; color: var(--reader-text-dim); }
+.translation-mark rect { stroke: none; }
+.translation-mark line { stroke: var(--reader-accent); stroke-width: 1.5; }
+.translation-mark { mix-blend-mode: normal; stroke-opacity: 1; }
+#translation {
+  width: min(510px, calc(100% - 28px));
+  max-height: 78dvh;
+  background: var(--reader-surface-solid);
+  color: var(--reader-text);
+  border: 1px solid var(--reader-border);
+  border-radius: 20px;
+  box-shadow: var(--reader-shadow);
+  padding: 0;
+  overscroll-behavior: contain;
+}
+#translation::backdrop { background: rgba(0, 0, 0, .36); }
+#translation article { padding: 20px; }
+#translation h2 { margin: 0; font-size: 18px; }
+#translation p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+#translation-source { color: var(--reader-text-dim); padding-bottom: 14px; border-bottom: 1px solid var(--reader-border); }
+#translation-result { font-size: 18px; }
+#translation-retry[hidden] { display: none; }

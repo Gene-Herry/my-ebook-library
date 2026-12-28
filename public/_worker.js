@@ -110,11 +110,39 @@ async function handleR2(ctx, key, request) {
   return new Response(obj.body, { status: 200, headers });
 }
 
+// Synchronous translation only. Do not log input, output or upstream exceptions.
+async function translateSelection(request, env) {
+  const reply = (status, body = {}) => Response.json(body, {
+    status, headers: { 'Cache-Control': 'private, no-store' },
+  });
+  if (request.method !== 'POST') return reply(405);
+  if (request.headers.get('origin') !== new URL(request.url).origin) return reply(403);
+  if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') return reply(415);
+  if (!env.AI) return reply(503);
+  const size = Number(request.headers.get('content-length'));
+  if (!size || size > 4096) return reply(413);
+  const data = await request.json().catch(() => null);
+  const text = typeof data?.text === 'string' && data.text.trim();
+  if (!text || text.length > 500 || !['en', 'zh'].includes(data.from)) return reply(400);
+  try {
+    const output = await env.AI.run('@cf/meta/m2m100-1.2b', {
+      text, source_lang: data.from, target_lang: data.from === 'en' ? 'zh' : 'en',
+    });
+    const translation = output?.translated_text;
+    if (typeof translation !== 'string' || !translation.trim()) return reply(502);
+    return reply(200, { translation });
+  } catch (error) {
+    return reply(error?.status === 429 || error?.httpStatusCode === 429 ? 429 : 502);
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     let p;
     try { p = decodeURIComponent(url.pathname); } catch { p = url.pathname; }
+
+    if (p === '/api/translate') return translateSelection(request, env);
 
     // 1) epub proxy: /r2/<filename> → books/<filename>
     if (p.startsWith('/r2/')) {
