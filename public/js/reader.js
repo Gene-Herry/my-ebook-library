@@ -346,6 +346,17 @@ function applyEpubTheme(contents) {
   `, 'reader-preferences');
 }
 
+function disableContinuousViewTrimming(manager) {
+  if (!manager || manager.name !== 'continuous' || typeof manager.trim !== 'function') return;
+  // epub.js removes views above the viewport in trim() and compensates by
+  // subtracting their height from scrollTop. That preserves its virtualized
+  // page model, but it is a visible reverse jump during a long fling. The
+  // regular update() path still unloads off-screen iframes, so retaining the
+  // lightweight view shells keeps the scroll coordinate continuous.
+  manager.trim = () => Promise.resolve();
+  manager.__smoothScrollTrimDisabled = true;
+}
+
 function openSettings() {
   translations?.dismiss();
   if (!dom.settingsSheet) return;
@@ -809,6 +820,7 @@ async function displayEpub(cfi) {
 
   const restoreTranslations = translations.bind(rendition);
   await rendition.display(cfi);
+  if (!paged) disableContinuousViewTrimming(rendition.manager);
   restoreTranslations();
   rendition.on('relocated', onRelocated);
   onRelocated(rendition.currentLocation());

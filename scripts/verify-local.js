@@ -90,6 +90,28 @@ async function verifyReader(page, book) {
   await page.waitForTimeout(300);
   assert.ok(Math.abs((await scrollTop()) - start) <= 2);
 
+  if (!pdf) {
+    // A long continuous scroll must never move backwards when epub.js loads
+    // another spine item. Older continuous-manager trimming removed the view
+    // above the viewport and subtracted its height from scrollTop.
+    await scroller.evaluate(node => { node.scrollTop = 0; });
+    await page.waitForTimeout(250);
+    await page.evaluate(() => {
+      const node = document.querySelector('.epub-container');
+      window.__readerScrollSamples = [];
+      node.addEventListener('scroll', () => window.__readerScrollSamples.push(node.scrollTop));
+    });
+    for (let index = 0; index < 14; index += 1) {
+      await page.mouse.wheel(0, 600);
+      await page.waitForTimeout(80);
+    }
+    await page.waitForTimeout(900);
+    const samples = await page.evaluate(() => window.__readerScrollSamples || []);
+    assert.ok(samples.length >= 5, 'Long scroll produced too few samples');
+    const reverseJump = samples.find((value, index) => index > 0 && value < samples[index - 1] - 8);
+    assert.equal(reverseJump, undefined, 'Continuous scroll moved backwards during a long fling');
+  }
+
   const touch = await page.context().newCDPSession(page);
   async function swipe(from, to) {
     for (const [type, y] of [['touchStart', from], ['touchMove', to], ['touchEnd', null]]) {
