@@ -1,96 +1,41 @@
-# 部署 AI 交接
+# 书库阅读器部署交接
 
-## 当前目标
+## 目标与范围
 
-在 Cloudflare Pages 的现有项目 `my-ebook-library` 中上线 EPUB 选段翻译，同时保留现有书架、EPUB、PDF、阅读进度和连续滚动功能。部署前必须确认 Workers AI 绑定、用量保护和站点所有者授权。
+在现有 Cloudflare Pages 项目 `my-ebook-library` 上更新目录、阅读进度、书籍 ID 和翻译保护。交接时改动位于本地工作区，尚未发布。发布前核对实际分支、待部署提交和差异。不要把旧的翻译分支或提交号作为本次发布依据。
 
-## 当前代码状态
+- `public/js/contents.js`、`public/reader.html` 和 `public/css/style.css` 提供阅读器目录、跳转、主题适配和灰色章内进度。首次打开目录时在浏览器内解析当前书。保留原书，禁止单独上传目录数据。
+- `public/js/reader.js`、`public/js/progress.js` 和 `public/index.html` 负责滚动停止保存、退出备份、模式切换回滚和按书恢复。每本书只在最后读到的章节旁显示“上次读到本章 xx%”。点击标题仍跳到章节开头，重新打开书则恢复原阅读位置。
+- `scripts/book-ids.js` 和 `scripts/build-index.js` 复用已发布书目的唯一 ID。新书依据完整文件名和扩展名生成 ID。本次更新无需重建线上索引、上传封面或改动原书。
+- `public/_worker.js`、`public/js/translation.js`、`wrangler.toml` 和 `scripts/translation-limits.sql` 实现同源选段翻译、Access 验签、D1 限流和通用 R2 故障响应。
+- `package.json`、`scripts/verify-reader.cjs`、`scripts/verify-translation.cjs` 提供本地回归入口。阅读器当前依赖的 JS、CSS、HTML 必须作为同一版本发布，尤其要包含新增的 `public/js/contents.js`。
 
-- 分支 `feat/reader-translation`
-- 当前提交 `3756d35`
-- 工作区包含尚未提交的滚动修复和回归测试
-- 生产分支 `main` 不应直接修改
-- 生产环境不应重新生成线上书库索引
+## 发布前置条件
 
-## 本次交接涉及的代码文件
+1. 获得对应的部署授权。确认 Pages 仍以 `public` 为输出目录，沿用现有 Git 集成与构建配置。仅更新静态代码时不要使用会重建生产索引的部署脚本。确认差异中没有书籍、`dist/`、本地交接、凭据或无关改动。
+2. 保留私有 R2 的 `EBOOKS_BUCKET`。启用翻译前确认 Workers AI 的 `AI` 绑定、套餐及额度。不要自动开通付费项目。真实推理测试另需授权。
+3. 用同一个 Cloudflare Access 自托管应用保护阅读器及 `/api/translate`，仅允许指定用户。保护或禁用预览和 pages.dev 备用入口。按环境配置 `ACCESS_TEAM_DOMAIN` 和 `ACCESS_AUD`。
+4. 将 D1 绑定为 `TRANSLATION_LIMITS`，在目标库执行 [建表 SQL](scripts/translation-limits.sql)。仓库的 D1 配置仅为注释示例。按实际配置来源完成绑定并重新部署，核对预览和生产环境。每位已验证用户每个 UTC 自然分钟最多请求 12 次。缺少配置时翻译返回 503，不影响阅读。详见 [翻译上线说明](TRANSLATION_DEPLOY.md)。
+5. 阅读进度只保存在当前浏览器与站点来源下。IndexedDB 仍为版本 1，每本书一条记录，兼容旧 CFI、PDF 页码和页内偏移。可选的 `chapter` 字段只含当前目录行序号和整数百分比。旧记录或尚未展开目录时可从精确阅读位置重新计算。退出时以 localStorage 暂存，事务提交后清除备份。无需清库或上传进度。切换域名或协议会使用另一套浏览器存储。
 
-- `public/js/reader.js`
-  - EPUB 连续纵向滚动使用 `scrolled-continuous` 和 `continuous` manager
-  - `disableContinuousViewTrimming` 保留上方轻量视图壳，避免 epub.js 的 `trim()` 改写 `scrollTop` 造成长距离甩动反向跳跃
-  - 翻页模式仍使用普通分页 manager
-- `scripts/verify-local.js`
-  - 增加长距离滚动回归检查
-  - 滚动样本出现超过 8px 的反向跳变时验证失败
-- `public/js/translation.js`
-  - 处理选区、方向、请求、重试、取消、下划线回看和生命周期清理
-- `public/reader.html`
-  - 提供翻译操作区、翻译对话框和阅读设置
-- `public/css/style.css`
-  - 提供翻译面板和下划线样式
-- `public/_worker.js`
-  - 提供同源 `POST /api/translate`
-  - 调用 `@cf/meta/m2m100-1.2b`
-- `wrangler.toml`
-  - 声明 Workers AI 的 `AI` 绑定
+## 本地验证与预览验收
 
-## 已完成的真实验证
+本地使用 Node 22.13+、Chromium、PyMuPDF 和 `npm run dev`。以下检查均已在本地通过。
 
-在本地预览 `127.0.0.1:8788` 上完成以下验证。
+| 命令 | 覆盖内容 |
+| --- | --- |
+| `npm run verify:local` | 25 本书的索引、封面、Range、书架、连续滚动、翻页、PDF 进度与存储降级 |
+| `npm run verify:reader` | 同名 ID、内存样书的正文内链和标准目录、同文件锚点、灰色提示唯一性与转移、退出备份恢复、切换失败回滚和重试 |
+| `npm run verify:translation` | 模拟 Access 签名与 AI、SQLite 限流、本地 R2 故障模拟、选段翻译与下划线回看 |
 
-- `npm run verify:local` 通过
-  - 25 本书的索引、封面、Range 请求和书架过滤
-  - PDF 连续滚动和分页
-  - EPUB 连续滚动和分页
-  - 长距离滚动没有反向 `scrollTop` 跳变
-  - 进度保存、模式切换和存储降级
-  - 无页面错误和外部请求
-- `node scripts/verify-translation.cjs` 通过
-  - Worker 路由、参数、错误状态和 `no-store`
-  - 375px 与 1280px 窗口
-  - 滚动和翻页模式
-  - EPUB 选区、翻译结果、下划线回看、模式切换和刷新清理
-- `node --check public/js/reader.js` 通过
-- `node --check scripts/verify-local.js` 通过
-- `git diff --check` 通过
+本地 22 本 EPUB 和 2 本 PDF 识别到可用目录，每本抽查一条跳转。《逆向分析实战》这本 285 页 PDF 未识别到可用目录，预期显示空状态。未验证真实云端绑定、真实推理或手机真机。
 
-## 尚未完成的线上验证
+获授权后先部署预览，逐项核对以下内容。
 
-- 未调用真实 Workers AI
-- 未验证 Cloudflare Pages 目标环境中的实际 `AI` 绑定
-- 未在真实 iOS Safari 或 Android 真机上验证长按选区
-- 本地 Node 预览不提供 `/api/translate`，直接请求会返回 405
+- 从书中间点「目录」或按 T，选择章节后滚动至章内，再打开目录。确认仅最后读到的一项带灰色百分比，章节起点按 0% 计算，章内百分比与全书进度独立。切换章节、模式和主题后复查。刷新、返回书架再进入，确认仍恢复准确阅读位置。无目录时保留原有进度功能。
+- 验证书架、封面、PDF 字节范围和 EPUB 连续滚动。检查不同屏宽下长标题与灰色文字不会遮挡，真机测试选区和触控。
+- 未授权请求应由 Access 拦截，或由 Worker 返回 403。缺少必需绑定应拒绝推理。用本地模拟验证第 13 次请求返回 429，避免在线批量测试。只有明确获准后才以自写短句测试真实模型，检查响应为 200 且包含 `no-store`。本地静态预览的翻译接口返回 405 属预期。
 
-## 部署前检查
+## 回退
 
-1. 确认站点所有者已授权预览部署和真实推理测试。
-2. 确认 Pages 项目仍为 `my-ebook-library`，输出目录为 `public`，构建命令保持现状，现有 `EBOOKS_BUCKET` 绑定继续存在。
-3. 确认目标环境有 Workers AI 类型的 `AI` 绑定，并重新部署使绑定生效。
-4. 确认 Workers 套餐、每日余量和超额行为。出现绑卡、付费、升级或购买点数提示时停止部署并告知站点所有者。
-5. 预览环境先启用 Cloudflare Access 或等效访问保护。
-6. 为 `/api/translate` 配置适用的速率限制，并保护或关闭可绕过自定义域规则的 `pages.dev` 入口。
-7. 生产合并前检查差异，确认没有提交 `books`、`dist`、密钥、凭据、`HANDOFF.md` 或 `PROJECT_MEMORY.md`。
-
-## 线上测试
-
-只有在明确获准消耗线上推理额度后，使用自写短句测试。不要把书籍正文粘贴到控制台。
-
-```js
-const res = await fetch('/api/translate', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ text: 'Today is a sunny day.', from: 'en' })
-})
-console.log(res.status, res.headers.get('cache-control'), await res.json())
-```
-
-预期结果是 HTTP 200、`cache-control` 含 `no-store`，以及中文译文。不要输出或保存用户选区、书名、原文和译文。
-
-## 回退方案
-
-若线上翻译、阅读器或用量保护出现问题，先在 Pages 恢复上一个通过验收的部署。必要时回退本次功能提交和滚动修复。无需迁移或清理数据库。
-
-## 参考文件
-
-- `TRANSLATION_DEPLOY.md` 记录 Workers Free、Workers AI、访问保护和排错细节。
-- `HANDOFF.md` 是本地开发交接，只供开发会话继续使用。
-- `PROJECT_MEMORY.md` 记录每次改动都要启动本地验证的项目约定。
+先阻断翻译入口或撤下 AI 绑定，避免旧版本只靠同源检查。恢复上一个已验收的 Pages 部署及其配套资源，保留 Access 策略、D1 表、R2 原书和浏览器进度。复查书架与阅读后，再决定何时重新启用翻译。书内导航修订遵循 [补目录规范](BOOK_TOC_SPEC.md)。

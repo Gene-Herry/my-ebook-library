@@ -8,25 +8,92 @@ const base = 'http://127.0.0.1:' + (process.env.PORT || 8788);
 async function workerTest() {
   const src = fs.readFileSync('public/_worker.js', 'utf8');
   const worker = (await import('data:text/javascript;base64,' + Buffer.from(src).toString('base64'))).default;
-  const call = (body, env, origin = base) => worker.fetch(new Request(base + '/api/translate', {
-    method: 'POST', body, headers: { origin, 'content-type':'application/json', 'content-length':String(Buffer.byteLength(body)) },
-  }), env);
+  // All identity material is ephemeral. No Access, AI, R2 or D1 network calls.
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  let minute = 42;
+  db.function('unixepoch', () => minute*60);
+  db.exec(fs.readFileSync('scripts/translation-limits.sql', 'utf8'));
+  const algorithm = { name:'RSASSA-PKCS1-v1_5', hash:'SHA-256', modulusLength:2048,
+    publicExponent:new Uint8Array([1,0,1]) };
+  const pair = await crypto.subtle.generateKey(algorithm, true, ['sign','verify']);
+  const jwk = await crypto.subtle.exportKey('jwk',pair.publicKey);
+  const team = 'unit-test.cloudflareaccess.com';
+  const now = Math.floor(Date.now()/1000);
+  const part = data => Buffer.from(JSON.stringify(data)).toString('base64url');
+  async function assertion(changes = {}) {
+    const payload = part({alg:'RS256',kid:'test'}) + '.' + part({
+      iss:'https://'+team, aud:['reader'], type:'app', sub:'one', exp:now+600, ...changes,
+    });
+    const sig = await crypto.subtle.sign(algorithm,pair.privateKey,Buffer.from(payload));
+    return payload+'.'+Buffer.from(sig).toString('base64url');
+  }
+  let calls = 0;
+  const env = {
+    ACCESS_TEAM_DOMAIN:team, ACCESS_AUD:'reader',
+    TRANSLATION_LIMITS:{ prepare: sql => ({ bind: key => ({run() {
+      const { changes } = db.prepare(sql).run(new Uint8Array(key));
+      return { success:true, meta:{changes} };
+    }})}) },
+    AI:{ run: async (model,args) => {
+      calls++;
+      assert.equal(model,'@cf/meta/m2m100-1.2b');
+      assert.deepEqual(args,{text:'Example',source_lang:'en',target_lang:'zh'});
+      return { translated_text:'示例' };
+    } },
+  };
   const input = JSON.stringify({ text:'Example', from:'en' });
-  const env = { AI: { run: async (model, args) => {
-    assert.equal(model, '@cf/meta/m2m100-1.2b');
-    assert.deepEqual(args, {text:'Example', source_lang:'en', target_lang:'zh'});
-    return { translated_text:'示例' };
-  } } };
-  const reply = await call(input, env);
-  assert.equal(reply.status, 200);
-  assert.match(reply.headers.get('cache-control'), /no-store/);
-  assert.deepEqual(await reply.json(), {translation:'示例'});
-  assert.equal((await call(input, {})).status, 503);
-  assert.equal((await call(input, env, 'https://example.org')).status, 403);
-  assert.equal((await call('bad', env)).status, 400);
-  assert.equal((await call(JSON.stringify({text:'x'.repeat(501),from:'en'}), env)).status, 400);
-  assert.equal((await call(input,{AI:{run:async()=>{throw {status:429};}}})).status,429);
-  console.log('Worker routing, model parameters, no-store and error handling OK');
+  const valid = await assertion();
+  const call = (body=input, bindings=env, jwt=valid, origin=base) => worker.fetch(new Request(base+'/api/translate',{
+    method:'POST', body, headers:{ origin, 'content-type':'application/json',
+      'content-length':String(Buffer.byteLength(body)), ...(jwt && {'Cf-Access-Jwt-Assertion':jwt}) },
+  }),bindings);
+  const original = global.fetch;
+  global.fetch = async url => {
+    assert.equal(url,'https://'+team+'/cdn-cgi/access/certs');
+    return Response.json({keys:[{...jwk,kid:'test'}]});
+  };
+  try {
+    assert.equal((await call(input,{})).status,503);
+    assert.equal((await call(input,env,valid,'https://example.org')).status,403);
+    assert.equal((await call('bad')).status,400);
+    assert.equal((await call(JSON.stringify({text:'x'.repeat(501),from:'en'}))).status,400);
+    for (const bad of [null,'invalid',valid.slice(0,-8),await assertion({exp:now-1}),
+      await assertion({aud:['another']}),await assertion({iss:base}),await assertion({nbf:now+500})]) {
+      assert.equal((await call(input,env,bad)).status,403);
+    }
+    assert.equal((await call(input,{...env,TRANSLATION_LIMITS:{}})).status,503);
+    assert.equal(calls,0);
+    const reply = await call();
+    assert.equal(reply.status,200);
+    assert.match(reply.headers.get('cache-control'),/no-store/);
+    assert.deepEqual(await reply.json(),{translation:'示例'});
+    assert.equal((await call(input,{...env,AI:{run:async()=>{throw {status:429};}}})).status,429);
+    const burst = await Promise.all(Array.from({length:10}, () => call()));
+    assert.ok(burst.every(res => res.status === 200));
+    const limited = await call();
+    assert.equal(limited.status,429);
+    assert.equal(limited.headers.get('retry-after'),'60');
+    assert.equal(calls,11);
+    assert.equal((await call(input,env,await assertion({sub:'two'}))).status,200);
+    minute++;
+    assert.equal((await call()).status,200);
+    assert.equal(calls,13);
+    for (const path of ['/r2/sample.epub','/lib/test.js','/data/covers/sample.jpg']) {
+      const fail = () => { throw new Error('internal detail'); };
+      for (const bucket of [null,{head:fail,get:fail}]) {
+        for (const headers of [{},{Range:'bytes=0-1'}]) {
+          const res = await worker.fetch(new Request(base+path,{headers}),{EBOOKS_BUCKET:bucket});
+          assert.equal(res.status,502);
+          assert.equal(await res.text(),'Storage unavailable');
+        }
+      }
+    }
+    console.log('Access, D1 rate limit, AI parameters, no-store and generic R2 errors OK');
+  } finally {
+    global.fetch = original;
+    db.close();
+  }
 }
 
 async function check(browser, book, width, mode) {

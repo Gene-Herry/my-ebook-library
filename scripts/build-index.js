@@ -25,6 +25,7 @@ const { execFileSync } = require('node:child_process');
 const fg = require('fast-glob');
 const { EPub } = require('epub2');
 const sharp = require('sharp');
+const { bookIds } = require('./book-ids');
 
 const ROOT = path.resolve(__dirname, '..');
 const BOOKS_DIR = path.join(ROOT, 'books');
@@ -37,14 +38,6 @@ const COVERS_DIR = path.join(DATA_DIR, 'covers');
 const BOOKS_JSON = path.join(DATA_DIR, 'books.json');
 const PDFINFO = path.join(__dirname, 'pdfinfo.py');
 const PYTHON = process.env.PYTHON || 'python3';
-
-const slugify = (s) =>
-  String(s)
-    .toLowerCase()
-    .replace(/\.(epub|pdf)$/i, '')
-    .replace(/[^a-z0-9\u4e00-\u9fff\-_.]+/gi, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80) || 'book';
 
 function ensureDir(p) {
   fs.mkdirSync(p, { recursive: true });
@@ -113,9 +106,8 @@ function bookUrl(filename) {
   return `./books/${encodeURIComponent(filename)}`;
 }
 
-async function processOne(file) {
+async function processOne(file, id) {
   const filename = path.basename(file);
-  const id = slugify(filename);
   const epub = await readEpub(file);
 
   // Authors
@@ -158,9 +150,8 @@ async function processOne(file) {
 }
 
 // PDF books: metadata + cover come from scripts/pdfinfo.py (PyMuPDF).
-function processPdf(file) {
+function processPdf(file, id) {
   const filename = path.basename(file);
-  const id = slugify(filename);
   const coverFile = path.join(COVERS_DIR, `${id}.jpg`);
   const raw = execFileSync(PYTHON, [PDFINFO, file, coverFile], {
     encoding: 'utf8',
@@ -181,8 +172,8 @@ function processPdf(file) {
   };
 }
 
-function processFile(file) {
-  return /\.pdf$/i.test(file) ? processPdf(file) : processOne(file);
+function processFile(file, id) {
+  return /\.pdf$/i.test(file) ? processPdf(file, id) : processOne(file, id);
 }
 
 async function main() {
@@ -197,12 +188,15 @@ async function main() {
     throw new Error('No .epub/.pdf files in books/.');
   }
 
+  const published = path.join(ROOT, 'public/data/books.json');
+  const ids = bookIds(files.map(file => path.basename(file)),
+    fs.existsSync(published) ? JSON.parse(fs.readFileSync(published, 'utf8')) : []);
   ensureDir(COVERS_DIR);
   console.log(`Found ${files.length} file(s). Building index…`);
   const books = [];
   for (const file of files) {
     try {
-      const b = await processFile(file);
+      const b = await processFile(file, ids.get(path.basename(file)));
       books.push(b);
       console.log(`  ✓ ${b.title}${b.authors.length ? ' — ' + b.authors.join(', ') : ''}${b.format === 'pdf' ? ' [PDF]' : ''}`);
     } catch (e) {

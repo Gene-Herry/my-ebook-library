@@ -57,9 +57,10 @@ function createTranslation(viewer) {
       if (controller !== task) return;
       if (!response.ok) {
         result.textContent = ({
+          403: '当前没有翻译权限，请确认已通过站点登录。',
           405: '本地预览没有连接翻译服务。',
-          429: '翻译额度用尽或请求过快，请稍后再试。',
-          503: '站点尚未启用 Cloudflare 翻译。',
+          429: '翻译请求过快或额度已用尽，请稍后再试。',
+          503: '翻译服务暂时不可用，请稍后再试。',
         })[response.status] || '翻译服务暂时不可用。';
         retry.hidden = false;
         return;

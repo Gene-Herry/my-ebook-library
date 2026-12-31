@@ -9,6 +9,8 @@
     "build:watch": "node scripts/build-index.js --watch",
     "dev": "node scripts/build-index.js --local && node scripts/serve-local.js",
     "verify:local": "node scripts/verify-local.js",
+    "verify:reader": "node scripts/verify-reader.cjs",
+    "verify:translation": "node scripts/verify-translation.cjs",
     "deploy": "node scripts/build-index.js --production && npx wrangler pages deploy public",
     "deploy:prod": "node scripts/build-index.js --production && npx wrangler pages deploy public --project-name my-ebook-library"
   },

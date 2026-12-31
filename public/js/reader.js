@@ -40,6 +40,9 @@ let progress = null;
 let currentBookMeta = null;
 let readerFormat = 'epub';
 let saveDebounce = null;
+let modeChanging = false;
+let noticeTimer;
+let contentsMenu;
 let loadingTimer = null;
 let loadingHideTimer = null;
 let chromeTimer = null;
@@ -53,6 +56,7 @@ let pdfPages = [];
 const pdfRenders = new Map();
 let pdfPagesObserver;
 let locationsReady = false;
+let lastLocation = null;
 let touchStart = null;
 let ignoreClickUntil = 0;
 let readerSettings = loadReaderSettings();
@@ -169,13 +173,13 @@ function showChrome({ keepVisible = false } = {}) {
   if (!dom.shell) return;
   dom.shell.classList.remove('chrome-hidden');
   clearTimeout(chromeTimer);
-  if (!keepVisible && !settingsOpen && !errorShown) {
+  if (!keepVisible && !settingsOpen && !contentsMenu?.open && !errorShown) {
     chromeTimer = setTimeout(hideChrome, AUTO_HIDE_MS);
   }
 }
 
 function hideChrome() {
-  if (!dom.shell || settingsOpen || errorShown) return;
+  if (!dom.shell || settingsOpen || contentsMenu?.open || errorShown) return;
   dom.shell.classList.add('chrome-hidden');
 }
 
@@ -380,36 +384,83 @@ function closeSettings() {
   showChrome();
 }
 
+function showNotice(text) {
+  const notice = $('reader-notice');
+  notice.textContent = text;
+  notice.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { notice.hidden = true; }, 3500);
+}
+
 function enableModeButtons(enabled) {
   dom.modeButtons.forEach(button => { button.disabled = !enabled; });
+  $('reader-toc').disabled = !enabled;
+}
+
+async function renderMode(mode, position) {
+  readerSettings.mode = mode;
+  sizePages();
+  if (pdfDoc) {
+    pdfPagesObserver.disconnect();
+    for (const slot of pdfRenders.keys()) releasePdfPage(slot);
+    dom.viewer.classList.toggle('pdf-paged', mode === 'paged');
+    pdfGoTo(position.page, position.offset);
+    const visible = mode === 'paged'
+      ? pdfPages.slice(pdfSpreadStart() - 1, pdfSpreadStart() - 1 + pagesPerView)
+      : [pdfPages[position.page - 1]];
+    await Promise.all(visible.map(slot => renderPdfPage(slot, true)));
+    pdfPages.forEach(slot => pdfPagesObserver.observe(slot));
+  } else {
+    await displayEpub(position.cfi, position.scrollOffset);
+  }
+  applyReaderSettings();
 }
 
 async function switchMode(mode) {
-  if (mode === readerSettings.mode) return;
-  enableModeButtons(false);
-  showChrome({ keepVisible: true });
-  clearTimeout(saveDebounce);
+  if (modeChanging || mode === readerSettings.mode || errorShown) return;
+  const previous = readerSettings.mode;
+  let position;
   try {
-    const cfi = rendition?.currentLocation()?.start?.cfi;
-    readerSettings.mode = mode;
-    sizePages();
-    if (pdfDoc) {
-      pdfPagesObserver.disconnect();
-      for (const slot of pdfRenders.keys()) releasePdfPage(slot);
-      dom.viewer.classList.toggle('pdf-paged', mode === 'paged');
-      pdfGoTo(pdfPageNum);
-      // A page visible in both modes may not trigger another intersection.
-      await renderPdfPage(pdfPages[pdfPageNum - 1]);
-      pdfPages.forEach(slot => pdfPagesObserver.observe(slot));
-    } else {
-      await displayEpub(cfi);
+    if (pdfDoc) position = pdfPosition();
+    else {
+      const start = rendition.currentLocation()?.start;
+      if (!start?.cfi) throw new Error();
+      position = { cfi: start.cfi };
+      // CFI tracks text across layouts. A rollback to the same layout can
+      // also restore the original pixel offset inside the chapter.
+      if (previous === 'scroll') {
+        const { views, container } = rendition.manager;
+        const frame = views.find(book.spine.get(start.index));
+        if (frame) position.scrollOffset = container.scrollTop - frame.element.offsetTop;
+      }
     }
-    applyReaderSettings();
+  } catch {
+    showNotice('正在定位当前位置，请稍后再试。');
+    return;
+  }
+  flushProgress();
+  modeChanging = true;
+  enableModeButtons(false);
+  dom.settings.disabled = true;
+  dom.progressRange.disabled = true;
+  showChrome({ keepVisible: true });
+  try {
+    await renderMode(mode, position);
     saveReaderSettings();
-    enableModeButtons(true);
+  } catch {
+    try {
+      await renderMode(previous, position);
+      showNotice('切换失败，已恢复原阅读方式。');
+    } catch {
+      showError('切换阅读方式失败', '已保留原阅读进度，请重新加载。');
+    }
+  } finally {
+    modeChanging = false;
+    enableModeButtons(!errorShown);
+    dom.settings.disabled = false;
+    dom.progressRange.disabled = !pdfDoc && !locationsReady;
+    if (!errorShown) scheduleSave();
     showChrome();
-  } catch (err) {
-    showError('切换阅读方式失败', err.message);
   }
 }
 
@@ -469,7 +520,7 @@ function wireReaderGestures() {
 }
 
 function handleReaderKey(event) {
-  if (translations?.open) return;
+  if (translations?.open || contentsMenu?.open || modeChanging) return;
   if (event.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) {
     if (event.key === 'Escape' && settingsOpen) closeSettings();
     return;
@@ -485,6 +536,9 @@ function handleReaderKey(event) {
   } else if (event.key === 'ArrowRight' || event.key === ' ') {
     event.preventDefault();
     turnPage('next');
+  } else if (event.key.toLowerCase() === 't' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault();
+    $('reader-toc').click();
   } else if (event.key.toLowerCase() === 'm') {
     event.preventDefault();
     toggleChrome();
@@ -536,6 +590,14 @@ function wireContentGestures(target) {
 }
 
 function wireProgress() {
+  // The EPUB scroller is replaced on each mode change. Capture on its parent.
+  const onScroll = event => {
+    if (event.target === dom.viewer || event.target.classList?.contains('epub-container')) {
+      scheduleSave();
+    }
+  };
+  dom.viewer.addEventListener('scroll', onScroll, { capture: true, passive: true });
+  dom.viewer.addEventListener('scrollend', onScroll, true);
   dom.progressRange.addEventListener('input', (event) => {
     showChrome({ keepVisible: true });
     const pct = Number(event.target.value) / 100;
@@ -550,6 +612,7 @@ function wireProgress() {
 }
 
 function turnPage(direction) {
+  if (modeChanging || contentsMenu?.open) return;
   showChrome();
   if (readerFormat === 'pdf') {
     const first = pdfSpreadStart();
@@ -598,6 +661,22 @@ async function boot() {
 
   if (readerFormat === 'pdf') await loadPdf(meta);
   else await loadBook(meta);
+  contentsMenu = createContentsMenu({
+    book, pdfDoc,
+    current: () => pdfDoc ? pdfPosition() : rendition.currentLocation()?.start,
+    getRange: cfi => rendition.getRange(cfi),
+    save: () => flushProgress(false),
+    jump: async target => {
+      if (pdfDoc) pdfGoTo(target.page, target.offset);
+      else await displayTarget(rendition, target.href);
+      scheduleSave();
+    },
+    onOpen() {
+      translations?.dismiss();
+      showChrome({ keepVisible: true });
+    },
+    onClose: showChrome,
+  });
   enableModeButtons(true);
 }
 
@@ -690,7 +769,7 @@ function pdfGoTo(page, offset = 0) {
 }
 
 function updateScrolledPdfPage() {
-  if (readerSettings.mode === 'paged') return;
+  if (readerSettings.mode === 'paged' || !pdfPages.length) return;
   // Locate the page near the top third, including differently sized PDF pages.
   const y = dom.viewer.scrollTop + dom.viewer.clientHeight / 3;
   let low = 0;
@@ -703,8 +782,6 @@ function updateScrolledPdfPage() {
   const atEnd = dom.viewer.scrollTop + dom.viewer.clientHeight >= dom.viewer.scrollHeight - 1;
   pdfPageNum = atEnd ? pdfTotal : low + 1;
   updatePdfProgressUI();
-  clearTimeout(saveDebounce);
-  saveDebounce = setTimeout(savePdfProgress, 300);
 }
 
 function releasePdfPage(slot) {
@@ -715,7 +792,7 @@ function releasePdfPage(slot) {
   slot.replaceChildren();
 }
 
-async function renderPdfPage(slot) {
+async function renderPdfPage(slot, switching = false) {
   if (pdfRenders.has(slot)) return;
   const render = {};
   pdfRenders.set(slot, render);
@@ -739,7 +816,10 @@ async function renderPdfPage(slot) {
     await render.task.promise;
     if (pdfRenders.get(slot) === render) slot.replaceChildren(canvas);
   } catch (e) {
-    if (pdfRenders.get(slot) === render) showError('PDF 渲染失败', e.message);
+    if (pdfRenders.get(slot) !== render) return;
+    releasePdfPage(slot);
+    if (switching) throw e;
+    showError('PDF 渲染失败', e.message);
   }
 }
 
@@ -754,12 +834,19 @@ function updatePdfProgressUI() {
   dom.locationsLabel.textContent = `${pdfTotal} 页`;
 }
 
-function savePdfProgress() {
+function pdfPosition() {
+  updateScrolledPdfPage();
   const slot = pdfPages[pdfPageNum - 1];
-  if (!progress || !slot?.offsetHeight) return;
-  const percentage = pdfPageNum / pdfTotal;
-  const pageOffset = readerSettings.mode === 'paged' ? 0 : (dom.viewer.scrollTop - slot.offsetTop + 12) / slot.offsetHeight;
-  progress.set(currentBookMeta.id, { cfi: `page:${pdfPageNum}`, percentage, pageOffset })
+  const offset = readerSettings.mode === 'paged' || !slot?.offsetHeight
+    ? 0 : (dom.viewer.scrollTop - slot.offsetTop + 12) / slot.offsetHeight;
+  return { page: pdfPageNum, offset };
+}
+
+function savePdfProgress(departing = false) {
+  if (!progress || modeChanging || !pdfPages.length) return;
+  const { page, offset } = pdfPosition();
+  const chapter = contentsMenu?.chapter({ page, offset });
+  progress.set(currentBookMeta.id, { cfi: `page:${page}`, percentage: page / pdfTotal, pageOffset: offset, chapter }, departing)
     .catch((e) => console.warn('persist pdf progress failed', e));
 }
 
@@ -790,14 +877,63 @@ async function loadBook(meta) {
   generateLocationsInBackground();
 }
 
-async function displayEpub(cfi) {
+// epub.js may emit displayerror without settling display()'s promise.
+async function displayTarget(view, target, scrollOffset) {
+  let timer, fail;
+  const error = new Promise((_, reject) => {
+    fail = reject;
+    view.on('displayerror', fail);
+    timer = setTimeout(() => reject(new Error('章节加载超时')), LOADING_TIMEOUT_MS);
+  });
+  try {
+    await Promise.race([view.display(target), error]);
+    const manager = view.manager;
+    if (target && manager.name === 'continuous' && manager.settings.axis === 'vertical') {
+      // The initial display can measure the previous chapter before theme CSS
+      // and the iframe ResizeObserver settle. Re-align to the final geometry.
+      const layoutSettled = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await layoutSettled();
+      const section = book.spine.get(target);
+      const frame = manager.views.all().find(item => item.section === section);
+      if (!frame) throw new Error('章节未加载');
+      const container = manager.container;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (!frame.displayed) {
+          container.scrollTop = frame.element.offsetTop;
+          await Promise.race([manager.update(), error]);
+        }
+        const top = scrollOffset ?? frame.locationOf(target).top;
+        const desired = frame.element.offsetTop + top;
+        container.scrollTop = desired;
+        // A short chapter can be the last loaded iframe. The browser clamps
+        // scrollTop until the continuous manager appends enough following text.
+        if (container.scrollTop < desired - 1 && manager.views.last().section.next()) {
+          await Promise.race([manager.q.enqueue(() => {
+            manager.scrollTop = container.scrollTop;
+            return manager.check();
+          }), error]);
+        }
+        await layoutSettled();
+        if (Math.abs(container.scrollTop - frame.element.offsetTop - top) <= 1) break;
+      }
+      view.reportLocation();
+    }
+  } finally {
+    clearTimeout(timer);
+    view.off('displayerror', fail);
+  }
+}
+
+async function displayEpub(cfi, scrollOffset) {
   // Each manager registers bound callbacks on the shared spine. Remove only
   // the previous rendition's callbacks before replacing it.
   const hooks = book.spine.hooks.content;
   if (rendition) {
     rendition.off('relocated', onRelocated);
     renditionHooks.forEach(hook => hooks.deregister(hook));
-    rendition.destroy();
+    const old = rendition;
+    rendition = null;
+    old.destroy();
   }
   const previous = new Set(hooks.list());
   const paged = readerSettings.mode === 'paged';
@@ -819,7 +955,7 @@ async function displayEpub(cfi) {
   });
 
   const restoreTranslations = translations.bind(rendition);
-  await rendition.display(cfi);
+  await displayTarget(rendition, cfi, scrollOffset);
   if (!paged) disableContinuousViewTrimming(rendition.manager);
   restoreTranslations();
   rendition.on('relocated', onRelocated);
@@ -833,7 +969,7 @@ async function generateLocationsInBackground() {
   try {
     await book.locations.generate(800);
     locationsReady = book.locations.length() > 1;
-    dom.progressRange.disabled = !locationsReady;
+    dom.progressRange.disabled = modeChanging || !locationsReady;
     dom.locationsLabel.textContent = '';
     onRelocated(rendition.currentLocation());
   } catch (e) {
@@ -844,6 +980,7 @@ async function generateLocationsInBackground() {
 
 function onRelocated(location) {
   if (!location?.start?.cfi) return;
+  if (!modeChanging) lastLocation = location;
   const label = currentLocationLabel(location);
   const pct = locationsReady ? book.locations.percentageFromCfi(location.start.cfi) : 0;
   if (locationsReady) updateProgressUI(pct, label);
@@ -851,7 +988,7 @@ function onRelocated(location) {
     dom.chapterText.textContent = label;
     dom.progressText.textContent = '—';
   }
-  scheduleSave(location, pct);
+  scheduleSave();
 }
 
 function currentLocationLabel(location) {
@@ -872,36 +1009,43 @@ function updateProgressUI(pct, label) {
     : '';
 }
 
-function scheduleSave(location, pct) {
+function scheduleSave() {
+  if (modeChanging || errorShown) return;
   clearTimeout(saveDebounce);
-  saveDebounce = setTimeout(() => persist(location, pct), 800);
+  // Re-read the viewport after scrolling settles, even if relocated was late.
+  saveDebounce = setTimeout(() => flushProgress(false), 200);
 }
 
-async function persist(location, pct) {
+async function persist(location, pct, departing) {
   if (!progress || !currentBookMeta || !location) return;
   const cfi = location.start && location.start.cfi;
   if (!cfi) return;
   try {
-    await progress.set(currentBookMeta.id, { cfi, percentage: clamp(Number(pct) || 0, 0, 1) });
+    const chapter = contentsMenu?.chapter(location.start);
+    await progress.set(currentBookMeta.id, { cfi, percentage: clamp(Number(pct) || 0, 0, 1), chapter }, departing);
   } catch (e) {
     console.warn('persist progress failed', e);
   }
 }
 
-function flushProgress() {
+function flushProgress(departing = true) {
   clearTimeout(saveDebounce);
+  if (modeChanging || errorShown) return;
   if (pdfDoc) {
-    savePdfProgress();
+    savePdfProgress(departing);
     return;
   }
   if (!rendition) return;
+  let location;
+  try { location = rendition.currentLocation(); } catch { /* A view may be unloading. */ }
+  if (!location?.start?.cfi) location = lastLocation;
+  if (!location?.start?.cfi) return;
+  lastLocation = location;
+  let pct = 0;
   try {
-    const location = rendition.currentLocation();
-    const pct = locationsReady
-      ? book.locations.percentageFromCfi(location.start.cfi)
-      : 0;
-    persist(location, pct);
-  } catch (e) { /* ignore pagehide errors */ }
+    if (locationsReady) pct = book.locations.percentageFromCfi(location.start.cfi);
+  } catch { /* The CFI is sufficient for restoring the book. */ }
+  persist(location, pct, departing);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -918,7 +1062,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
-window.addEventListener('pagehide', flushProgress);
+window.addEventListener('pagehide', () => flushProgress());
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') flushProgress();
 });

@@ -27,8 +27,10 @@ adding or removing books. Refresh the browser to pick up frontend edits.
   books from `/books/` with byte ranges and uses the vendored browser libraries.
   The production index and covers in `public/data/` stay untouched.
 - The library supports full-text metadata search and EPUB/PDF filters. Reading
-  progress is stored per browser origin in IndexedDB. The shelf also works
-  when progress storage is unavailable.
+  progress is saved after scrolling stops. The reader uses IndexedDB with a
+  localStorage checkpoint on exit and a fallback for unavailable IndexedDB.
+  Each published filename keeps its existing ID. New IDs use a digest of the
+  exact filename including the extension. Renaming a book changes its identity.
 
 ## 3 — Reading modes
 
@@ -43,6 +45,14 @@ local storage. Tap either side, swipe horizontally or use the left/right
 arrow keys to navigate. The EPUB width control adjusts the reading column.
 PDFs retain their aspect ratios and only nearby pages allocate canvases.
 
+Open **目录** in the toolbar or press T from any chapter. The menu reads
+EPUB navigation and linked contents pages, or PDF bookmarks and internal
+links, on first use. It keeps the results in the current tab. A gray
+**上次读到本章 xx%** label marks only the last chapter. The percentage is
+an estimate between adjacent destinations. Reopening the book restores the
+original EPUB CFI or PDF page and offset. See
+[BOOK_TOC_SPEC.md](BOOK_TOC_SPEC.md) for adding missing book navigation.
+
 ## 4 — Verify locally
 
 With the preview running, install Playwright Chromium once if necessary
@@ -51,17 +61,48 @@ and run the checks in a second terminal.
 ```sh
 npx playwright install chromium
 npm run verify:local
+npm run verify:reader
+npm run verify:translation
 ```
 
 Set `CHROME_BIN` to use an existing Chromium executable. The checks validate
 local URLs, file sizes, covers, byte ranges, search, filters, reading modes
 and the storage fallback. Use the same `PORT` for both commands.
+The reader tests use in-memory EPUB and PDF fixtures. The translation tests
+use Node 22.13+ with built-in SQLite, locally generated test identities,
+and simulated Cloudflare responses. They do not call the online model.
 
 Running `npm run build` without a remote base also builds in `dist/local/`.
 For the deployed site, use `PAGES_BASE=https://read.zhaoer.asia npm run build`
 to generate the tracked index with `/r2/` URLs. The CLI deployment scripts
 require either `PAGES_BASE` or `R2_PUBLIC_BASE`. Pages Git integration serves
 the committed `public/` directory without running the local build.
+
+## Translation access
+
+The Pages Worker requires all of the following before it calls Workers AI.
+Missing bindings or failed checks leave translation unavailable. The library
+and progress storage remain usable.
+
+1. Protect the reader and `/api/translate` with the same Cloudflare Access
+   self-hosted application and an explicit allow policy. Cover or disable
+   alternative preview and pages.dev hosts. Configure `ACCESS_TEAM_DOMAIN`
+   as the team hostname only (for example `team.cloudflareaccess.com`) and
+   `ACCESS_AUD` as that application's audience in each Pages environment.
+   The Worker validates the Access JWT signature, issuer, audience and expiry.
+2. Bind a D1 database as `TRANSLATION_LIMITS` and apply
+   [scripts/translation-limits.sql](scripts/translation-limits.sql) once.
+   Use the Pages configuration source for the environment. The commented
+   block in `wrangler.toml` shows the binding for Wrangler-managed projects.
+   Keep the existing `AI` and `EBOOKS_BUCKET` bindings.
+3. Each verified user gets 12 requests per fixed UTC minute across instances.
+   A single SQL statement updates one row per user with a hashed subject,
+   minute and count. No selected text, translations or JWTs go to D1.
+   Upstream errors also consume a request. HTTP 403 means access denied,
+   429 indicates throttling or an upstream limit, and 503 indicates missing
+   configuration or an unavailable protection service. Add edge rate limiting
+   for unauthenticated traffic where supported. Check provider quotas before
+   enabling online inference.
 
 ## 5 — Production deploy
 

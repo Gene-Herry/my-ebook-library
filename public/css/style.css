@@ -339,6 +339,8 @@ a { color: inherit; text-decoration: none; }
 }
 
 .reader-topbar-actions { justify-content: flex-end; flex-shrink: 0; }
+.reader-topbar-side:first-child { flex-shrink: 0; }
+#reader-toc { width: auto; gap: 6px; padding: 0 8px; font-size: 14px; }
 
 .reader-modes {
   display: flex;
@@ -371,6 +373,9 @@ a { color: inherit; text-decoration: none; }
 
 @media (max-width: 600px) {
   .reader-topbar { gap: 6px; }
+  .reader-topbar-side:first-child { gap: 0; }
+  #reader-toc { padding: 0; width: 40px; }
+  #reader-toc svg { display: none; }
   .reader-topbar-actions { gap: 2px; }
   .reader-modes button { padding: 0 7px; }
 }
@@ -487,6 +492,8 @@ a { color: inherit; text-decoration: none; }
 }
 
 .reader-viewport:not(.epub-paged) .epub-container {
+  /* epub.js already compensates for each prepended chapter's height. */
+  overflow-anchor: none;
   overflow-x: hidden !important;
   overflow-y: auto !important;
   overscroll-behavior-y: contain;
@@ -948,7 +955,7 @@ a { color: inherit; text-decoration: none; }
 .translation-mark rect { stroke: none; }
 .translation-mark line { stroke: var(--reader-accent); stroke-width: 1.5; }
 .translation-mark { mix-blend-mode: normal; stroke-opacity: 1; }
-#translation {
+#toc-dialog, #translation {
   width: min(510px, calc(100% - 28px));
   max-height: 78dvh;
   background: var(--reader-surface-solid);
@@ -959,7 +966,60 @@ a { color: inherit; text-decoration: none; }
   padding: 0;
   overscroll-behavior: contain;
 }
-#translation::backdrop { background: rgba(0, 0, 0, .36); }
+#toc-dialog::backdrop, #translation::backdrop { background: rgba(0, 0, 0, .36); }
+#toc-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100% - 24px));
+  max-height: 84dvh;
+  overflow: hidden;
+}
+#toc-dialog .reader-sheet-header { padding: 12px 14px 10px 22px; }
+#toc-status { margin: 0; color: var(--reader-text-dim); font-size: 14px; padding: 8px 22px 22px; }
+#toc-status:empty { display: none; }
+#toc-list { overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--reader-border); padding: 6px 10px 12px; }
+#toc-list:empty { display: none; }
+#toc-list > * {
+  display: block;
+  color: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  width: 100%;
+  padding: 12px;
+  padding-inline-start: calc(12px + var(--level) * 16px);
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  line-height: 1.45;
+}
+#toc-list button { cursor: pointer; }
+#toc-list .toc-progress {
+  display: inline-block;
+  margin-inline-start: .65em;
+  color: #666;
+  font-size: .82em;
+  font-weight: 400;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.reader-shell[data-theme="dark"] #toc-list .toc-progress { color: #bbb; }
+#toc-list button:is(:hover, :focus-visible) { background: var(--reader-bg); }
+#toc-list button[aria-current] { color: var(--reader-accent); background: var(--reader-accent-soft); font-weight: 600; }
+#toc-list div { color: var(--reader-text-dim); font-weight: 600; }
+#reader-notice {
+  position: absolute;
+  z-index: 30;
+  top: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--reader-surface-solid);
+  color: var(--reader-text);
+  padding: 12px 18px;
+  border-radius: 12px;
+  box-shadow: var(--reader-shadow);
+  pointer-events: none;
+}
 #translation article { padding: 20px; }
 #translation h2 { margin: 0; font-size: 18px; }
 #translation p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }

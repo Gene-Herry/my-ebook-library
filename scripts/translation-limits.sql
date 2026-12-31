@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS translation_limits (
+  reader BLOB PRIMARY KEY NOT NULL,
+  minute INTEGER NOT NULL,
+  requests INTEGER NOT NULL
+) WITHOUT ROWID;

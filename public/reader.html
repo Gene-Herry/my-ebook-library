@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Reader · My Library</title>
-  <link rel="stylesheet" href="./css/style.css?v=20261228a" />
+  <link rel="stylesheet" href="./css/style.css?v=20261231b" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📖</text></svg>" />
 
   <!-- JSZip: epub.min.js (UMD build) expects a global window.JSZip. -->
@@ -20,6 +20,10 @@
       <div class="reader-topbar-side">
         <button id="reader-back" class="reader-icon-button" type="button" title="返回书库" aria-label="返回书库">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
+        </button>
+        <button id="reader-toc" class="reader-icon-button" type="button" aria-label="打开目录" aria-haspopup="dialog" aria-controls="toc-dialog" title="目录 (T)" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11" /></svg>
+          <span>目录</span>
         </button>
       </div>
       <div class="reader-heading">
@@ -76,6 +80,16 @@
         </div>
       </div>
     </footer>
+
+    <div id="reader-notice" role="status" hidden></div>
+    <dialog id="toc-dialog" aria-labelledby="toc-heading">
+      <div class="reader-sheet-header">
+        <h2 id="toc-heading">目录</h2>
+        <button type="button" class="reader-icon-button" id="toc-close" aria-label="关闭目录" autofocus>×</button>
+      </div>
+      <p id="toc-status" role="status"></p>
+      <nav id="toc-list" aria-label="章节列表"></nav>
+    </dialog>
 
     <div id="translate-actions" class="translate-actions" hidden>
       <select id="translate-direction" aria-label="翻译方向">
@@ -148,8 +162,9 @@
     </aside>
   </div>
 
-  <script src="./js/progress.js?v=20261228"></script>
-  <script src="./js/translation.js?v=1"></script>
-  <script src="./js/reader.js?v=20261228a"></script>
+  <script src="./js/progress.js?v=20261231b"></script>
+  <script src="./js/translation.js?v=20261231b"></script>
+  <script src="./js/contents.js?v=20261231b"></script>
+  <script src="./js/reader.js?v=20261231b"></script>
 </body>
 </html>
