@@ -7,12 +7,18 @@ pages_build_output_dir = "./public"
 binding = "AI"
 
 # Translation stays closed until Access and D1 are configured for the environment.
-# Set ACCESS_TEAM_DOMAIN (team.cloudflareaccess.com) and ACCESS_AUD in Pages.
-# Apply scripts/translation-limits.sql to the bound D1 database.
-# [[d1_databases]]
-# binding = "TRANSLATION_LIMITS"
-# database_name = "translation-limits"
-# database_id = "REPLACE_WITH_D1_DATABASE_ID"
+# D1 rate-limit store (table created by scripts/translation-limits.sql).
+[[d1_databases]]
+binding = "TRANSLATION_LIMITS"
+database_name = "translation-limits"
+database_id = "57234a1f-16b6-4b79-b3ee-293fb8bffc22"
+
+# Cloudflare Access team hostname + application AUD for /api/translate JWT checks.
+# The Access app "my-ebook-library preview (translation)" covers
+# test-read.zhaoer.asia and *.my-ebook-library-dfd.pages.dev.
+[vars]
+ACCESS_TEAM_DOMAIN = "luoyin.cloudflareaccess.com"
+ACCESS_AUD = "eee61b4f2fc2189be73a355f1cac9c1624e6f3a42b1776d711697b6fe75f2fbe"
 
 # ---- R2 binding (for /r2/* proxy) -----------------------------------------
 # functions/r2/[...path].js reads epub objects from R2 and streams them
