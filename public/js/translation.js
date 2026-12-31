@@ -57,7 +57,7 @@ function createTranslation(viewer) {
       if (controller !== task) return;
       if (!response.ok) {
         result.textContent = ({
-          403: '当前没有翻译权限，请确认已通过站点登录。',
+          403: '当前无法使用翻译，请刷新页面后重试。',
           405: '本地预览没有连接翻译服务。',
           429: '翻译请求过快或额度已用尽，请稍后再试。',
           503: '翻译服务暂时不可用，请稍后再试。',

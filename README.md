@@ -80,28 +80,19 @@ the committed `public/` directory without running the local build.
 
 ## Translation access
 
-The Pages Worker requires all of the following before it calls Workers AI.
-Missing bindings or failed checks leave translation unavailable. The library
-and progress storage remain usable.
+`/api/translate` is public and calls Workers AI only when the `AI` and
+`TRANSLATION_LIMITS` bindings exist. Missing bindings return 503 and the
+library and progress storage remain usable.
 
-1. Protect the reader and `/api/translate` with the same Cloudflare Access
-   self-hosted application and an explicit allow policy. Cover or disable
-   alternative preview and pages.dev hosts. Configure `ACCESS_TEAM_DOMAIN`
-   as the team hostname only (for example `team.cloudflareaccess.com`) and
-   `ACCESS_AUD` as that application's audience in each Pages environment.
-   The Worker validates the Access JWT signature, issuer, audience and expiry.
-2. Bind a D1 database as `TRANSLATION_LIMITS` and apply
+1. Bind a D1 database as `TRANSLATION_LIMITS` (`wrangler.toml`) and apply
    [scripts/translation-limits.sql](scripts/translation-limits.sql) once.
-   Use the Pages configuration source for the environment. The commented
-   block in `wrangler.toml` shows the binding for Wrangler-managed projects.
-   Keep the existing `AI` and `EBOOKS_BUCKET` bindings.
-3. Each verified user gets 12 requests per fixed UTC minute across instances.
-   A single SQL statement updates one row per user with a hashed subject,
-   minute and count. No selected text, translations or JWTs go to D1.
-   Upstream errors also consume a request. HTTP 403 means access denied,
-   429 indicates throttling or an upstream limit, and 503 indicates missing
-   configuration or an unavailable protection service. Add edge rate limiting
-   for unauthenticated traffic where supported. Check provider quotas before
+2. A single global D1 counter allows 12 requests per fixed UTC minute across
+   all readers and all instances. Change `GLOBAL_LIMIT_PER_MINUTE` in
+   `public/_worker.js` to adjust it. One SQL statement updates one row per
+   minute. No selected text, translations or tokens go to D1.
+3. Upstream errors also consume a request. HTTP 403 means a cross-origin
+   request, 429 indicates throttling or an upstream limit, and 503 indicates
+   missing configuration or an unavailable D1. Check provider quotas before
    enabling online inference.
 
 ## 5 — Production deploy

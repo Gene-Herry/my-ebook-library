@@ -1,6 +1,7 @@
 /* ============================================================
    _worker.js  (Cloudflare Pages Advanced Mode)
    - /r2/<name>             → R2 object books/<name>   (epub stream, range OK)
+   - /api/translate         → Workers AI selection translation (public; D1 global 12/min limit)
    - /lib/*, /data/covers/* → R2 object site/<path>    (big static assets)
    - everything else        → Pages static assets (env.ASSETS)
    ============================================================ */
@@ -112,60 +113,18 @@ async function handleR2(ctx, key, request) {
   return new Response(obj.body, { status: 200, headers });
 }
 
-// Pages aliases can bypass a custom domain's Access rule. Validate the Access
-// assertion here as well. Only use keys from the configured team, never a JWT URL.
-let accessKeys;
-const encoder = new TextEncoder();
+// Public endpoint: a single global D1 counter allows 12 requests per fixed
+// UTC minute across all readers. One conditional statement across all PoPs.
+const GLOBAL_READER = new Uint8Array([0]);
+const GLOBAL_LIMIT_PER_MINUTE = 12;
 
-function decodePart(part) {
-  return Uint8Array.from(atob(part.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-}
-
-async function accessSubject(request, env) {
-  const assertion = request.headers.get('Cf-Access-Jwt-Assertion');
-  if (!assertion || assertion.length > 16384) return null;
-  const parts = assertion.split('.');
-  if (parts.length !== 3) return null;
-  const issuer = 'https://' + env.ACCESS_TEAM_DOMAIN;
-  let header, claims, signature;
-  try {
-    const decode = part => JSON.parse(new TextDecoder().decode(decodePart(part)));
-    header = decode(parts[0]);
-    claims = decode(parts[1]);
-    signature = decodePart(parts[2]);
-  } catch { return null; }
-  const now = Date.now() / 1000;
-  if (header?.alg !== 'RS256' || typeof header.kid !== 'string' ||
-      claims?.iss !== issuer || claims.type !== 'app' ||
-      ![claims.aud].flat().includes(env.ACCESS_AUD) ||
-      !Number.isFinite(claims.exp) || claims.exp <= now ||
-      (claims.nbf != null && (!Number.isFinite(claims.nbf) || claims.nbf > now)) ||
-      typeof claims.sub !== 'string' || !claims.sub) return null;
-
-  if (accessKeys?.issuer !== issuer || accessKeys.until <= now) {
-    const res = await fetch(issuer + '/cdn-cgi/access/certs', { redirect: 'error' });
-    if (!res.ok) throw new Error('Access unavailable');
-    const { keys } = await res.json();
-    if (!Array.isArray(keys) || !keys.length) throw new Error('Access unavailable');
-    accessKeys = { issuer, keys, until: now + 300 };
-  }
-  const jwk = accessKeys.keys.find(k => k.kid === header.kid && k.kty === 'RSA');
-  if (!jwk) return null;
-  const algorithm = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
-  const key = await crypto.subtle.importKey('jwk', jwk, algorithm, false, ['verify']);
-  const valid = await crypto.subtle.verify(algorithm, key, signature, encoder.encode(parts[0] + '.' + parts[1]));
-  return valid ? claims.sub : null;
-}
-
-async function allowTranslation(db, subject) {
-  // One row per authorized reader. One conditional statement across all PoPs.
-  const hash = await crypto.subtle.digest('SHA-256', encoder.encode(subject));
+async function allowTranslation(db) {
   const result = await db.prepare(`
     INSERT INTO translation_limits (reader, minute, requests) VALUES (?, unixepoch() / 60, 1)
     ON CONFLICT(reader) DO UPDATE SET minute = excluded.minute,
       requests = CASE WHEN minute = excluded.minute THEN requests + 1 ELSE 1 END
-    WHERE minute < excluded.minute OR (minute = excluded.minute AND requests < 12)
-  `).bind(hash).run();
+    WHERE minute < excluded.minute OR (minute = excluded.minute AND requests < ${GLOBAL_LIMIT_PER_MINUTE})
+  `).bind(GLOBAL_READER).run();
   if (!result.success || !Number.isInteger(result.meta?.changes)) throw new Error('Limit unavailable');
   return result.meta.changes === 1;
 }
@@ -178,17 +137,14 @@ async function translateSelection(request, env) {
   if (request.method !== 'POST') return reply(405);
   if (request.headers.get('origin') !== new URL(request.url).origin) return reply(403);
   if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') return reply(415);
-  if (!env.AI || !env.TRANSLATION_LIMITS || !env.ACCESS_AUD ||
-      !/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(env.ACCESS_TEAM_DOMAIN)) return reply(503);
+  if (!env.AI || !env.TRANSLATION_LIMITS) return reply(503);
   const size = Number(request.headers.get('content-length'));
   if (!Number.isInteger(size) || size <= 0 || size > 4096) return reply(413);
   const data = await request.json().catch(() => null);
   const text = typeof data?.text === 'string' && data.text.trim();
   if (!text || text.length > 500 || !['en', 'zh'].includes(data.from)) return reply(400);
   try {
-    const subject = await accessSubject(request, env);
-    if (!subject) return reply(403);
-    if (!await allowTranslation(env.TRANSLATION_LIMITS, subject)) return reply(429);
+    if (!await allowTranslation(env.TRANSLATION_LIMITS)) return reply(429);
   } catch {
     return reply(503);
   }

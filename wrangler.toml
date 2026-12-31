@@ -6,8 +6,8 @@ pages_build_output_dir = "./public"
 [ai]
 binding = "AI"
 
-# Translation stays closed until an unlock method is implemented.
-# D1 global rate-limit store stays bound (table created by scripts/translation-limits.sql).
+# Translation is public; the D1 global rate limit (12 requests per UTC minute
+# across all readers) is its only gate (table created by scripts/translation-limits.sql).
 [[d1_databases]]
 binding = "TRANSLATION_LIMITS"
 database_name = "translation-limits"
