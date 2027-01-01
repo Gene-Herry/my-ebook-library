@@ -1,8 +1,9 @@
 // Run against "npm run dev" with a fresh temporary browser profile.
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
+const { previewHost } = require('./serve-local');
 
-const base = 'http://127.0.0.1:' + (process.env.PORT || 8788);
+const base = 'http://' + previewHost() + ':' + (process.env.PORT || 8788);
 
 async function verifyBooks() {
   const response = await fetch(base + '/data/books.json');

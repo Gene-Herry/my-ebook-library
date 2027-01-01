@@ -1,6 +1,7 @@
 // Preview the static site without invoking the production R2 worker.
 const fs = require('node:fs');
 const http = require('node:http');
+const { networkInterfaces } = require('node:os');
 const path = require('node:path');
 const { pipeline } = require('node:stream');
 
@@ -86,11 +87,29 @@ function createLocalServer(root = path.resolve(__dirname, '..')) {
   });
 }
 
-if (require.main === module) {
-  const server = createLocalServer();
-  server.listen(Number(process.env.PORT || 8788), '127.0.0.1', () => {
-    console.log('Local library at http://127.0.0.1:' + server.address().port + '/');
-  });
+// Bind only the chosen LAN interface. Avoid sharing books over other adapters.
+function previewHost(args = process.argv.slice(2)) {
+  if (args[0] !== '--lan') return '127.0.0.1';
+  const addresses = Object.values(networkInterfaces()).flat()
+    .filter(ip => ip.family === 'IPv4' && !ip.internal &&
+      /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip.address))
+    .map(ip => ip.address);
+  if (!addresses.length) throw new Error('No private IPv4 address. Connect to the LAN first.');
+  const address = args[1] || (addresses.length === 1 && addresses[0]);
+  if (!addresses.includes(address)) {
+    throw new Error('Specify --lan followed by one local address: ' + addresses.join(', '));
+  }
+  return address;
 }
 
-module.exports = { createLocalServer };
+if (require.main === module) {
+  const host = previewHost();
+  for (const address of new Set(['127.0.0.1', host])) {
+    const server = createLocalServer();
+    server.listen(Number(process.env.PORT || 8788), address, () => {
+      console.log('Preview at http://' + address + ':' + server.address().port + '/');
+    });
+  }
+}
+
+module.exports = { createLocalServer, previewHost };

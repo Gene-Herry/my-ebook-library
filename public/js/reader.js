@@ -7,6 +7,10 @@
 
 const LOADING_TIMEOUT_MS = 30_000;
 const AUTO_HIDE_MS = 3_200;
+const TAP_SLOP_PX = 8;
+const SCROLL_IDLE_MS = 150;
+const SCROLLEND_TIMEOUT_MS = 1000;
+const PAGED_MENU_WIDTH_PX = 72;
 const PAGE_RATIO = 3 / 4;
 const SETTINGS_KEY = 'ebook-reader-settings-v2';
 const FONT_STACK = '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
@@ -57,7 +61,7 @@ const pdfRenders = new Map();
 let pdfPagesObserver;
 let locationsReady = false;
 let lastLocation = null;
-let touchStart = null;
+let scrollingUntil = -Infinity;
 let ignoreClickUntil = 0;
 let readerSettings = loadReaderSettings();
 
@@ -505,7 +509,8 @@ function wireSettings() {
 }
 
 function wireReaderGestures() {
-  wireContentGestures(dom.viewer);
+  // Include the side margins when the EPUB column is narrower than the screen.
+  wireContentGestures(dom.area);
   const guarded = (handler) => (event) => {
     if (Date.now() < ignoreClickUntil) return;
     handler(event);
@@ -548,17 +553,19 @@ function handleReaderKey(event) {
 // Bind to the actual content instead of covering it with transparent buttons.
 // The browser handles vertical wheel/touch scrolling and text selection.
 function wireContentGestures(target) {
+  let touchStart = null;
   target.addEventListener('click', (event) => {
     if (Date.now() < ignoreClickUntil || settingsOpen || errorShown || event.defaultPrevented) return;
     if (event.target.closest('a, button, input, select, textarea') || event.view?.getSelection()?.toString()) return;
     const left = event.view?.frameElement?.getBoundingClientRect().left || 0;
-    const x = (event.clientX + left) / window.innerWidth;
-    if (x < 0.27) turnPage('prev');
-    else if (x > 0.73) turnPage('next');
-    else toggleChrome();
+    const offset = event.clientX + left - window.innerWidth / 2;
+    const menuWidth = readerSettings.mode === 'paged' ? PAGED_MENU_WIDTH_PX : window.innerWidth * 0.46;
+    if (Math.abs(offset) <= menuWidth / 2) toggleChrome();
+    else turnPage(offset < 0 ? 'prev' : 'next');
   });
 
-  target.addEventListener('mousemove', (event) => {
+  target.addEventListener('pointermove', (event) => {
+    if (event.pointerType !== 'mouse') return;
     const y = event.clientY + (event.view?.frameElement?.getBoundingClientRect().top || 0);
     if (y <= 92 || y >= window.innerHeight - 120) showChrome();
   });
@@ -566,20 +573,30 @@ function wireContentGestures(target) {
   target.addEventListener('touchstart', (event) => {
     if (!event.touches) return; // epub.js forwards synthetic touchstart without a touch list.
     const touch = event.touches.length === 1 && event.touches[0];
-    touchStart = touch ? { x: touch.clientX, y: touch.clientY, time: Date.now() } : null;
+    // The EPUB iframe moves during a scroll. Screen coordinates stay fixed.
+    touchStart = touch ? { x: touch.screenX, y: touch.screenY, time: performance.now() } : null;
+    ignoreClickUntil = 0; // A new tap can immediately follow a swipe.
   }, { passive: true, capture: true });
 
   target.addEventListener('touchcancel', () => { touchStart = null; });
 
   target.addEventListener('touchend', (event) => {
-    if (!touchStart) return;
-    if (event.target.ownerDocument?.getSelection()?.toString()) { touchStart = null; return; }
-    const touch = event.changedTouches[0];
-    if (!touch) return;
-    const dx = touch.clientX - touchStart.x;
-    const dy = touch.clientY - touchStart.y;
-    const elapsed = Date.now() - touchStart.time;
+    const touch = event.changedTouches?.[0];
+    if (!touchStart || !touch) return;
+    const start = touchStart;
     touchStart = null;
+    const dx = touch.screenX - start.x;
+    const dy = touch.screenY - start.y;
+    if (readerSettings.mode === 'scroll') {
+      // A touch that stops momentum can still generate a click after scrollend.
+      // Leave every drag to the browser, including diagonal and sideways ones.
+      if (start.time < scrollingUntil || Math.hypot(dx, dy) > TAP_SLOP_PX) {
+        ignoreClickUntil = Date.now() + 500;
+      }
+      return;
+    }
+    if (event.target.ownerDocument?.getSelection()?.toString()) return;
+    const elapsed = performance.now() - start.time;
     const horizontal = Math.abs(dx) > Math.abs(dy) * 1.2;
     if (!errorShown && !settingsOpen && horizontal && elapsed < 700 && Math.abs(dx) > 42) {
       ignoreClickUntil = Date.now() + 500;
@@ -593,6 +610,12 @@ function wireProgress() {
   // The EPUB scroller is replaced on each mode change. Capture on its parent.
   const onScroll = event => {
     if (event.target === dom.viewer || event.target.classList?.contains('epub-container')) {
+      if (readerSettings.mode === 'scroll') {
+        // Momentum can continue at a page boundary with no more scroll events.
+        // Bound the wait in case the scroller is replaced before scrollend.
+        const timeout = 'onscrollend' in event.target ? SCROLLEND_TIMEOUT_MS : SCROLL_IDLE_MS;
+        scrollingUntil = performance.now() + (event.type === 'scrollend' ? 0 : timeout);
+      }
       scheduleSave();
     }
   };
@@ -613,7 +636,7 @@ function wireProgress() {
 
 function turnPage(direction) {
   if (modeChanging || contentsMenu?.open) return;
-  showChrome();
+  if (readerSettings.mode === 'scroll' || !dom.shell.classList.contains('chrome-hidden')) showChrome();
   if (readerFormat === 'pdf') {
     const first = pdfSpreadStart();
     const target = first + (direction === 'next' ? pagesPerView : -pagesPerView);

@@ -2,7 +2,7 @@
 
 A personal EPUB and PDF library. Cloudflare Pages serves the frontend and
 `public/_worker.js` streams production books from R2. The local preview runs
-on the loopback interface and uses files from `books/`.
+on the loopback interface by default and uses files from `books/`.
 
 ## 1 — Install
 
@@ -20,6 +20,14 @@ npm run dev
 
 Open http://127.0.0.1:8788/ or set `PORT` before starting. Restart after
 adding or removing books. Refresh the browser to pick up frontend edits.
+
+For phones, tablets and other devices on the same trusted network, start with
+`npm run dev -- --lan`. Open the printed LAN URL on the device. The loopback
+URL remains available on the computer. If there are multiple private IPv4
+addresses, append the desired address after `--lan`. Use the same arguments
+with `npm run verify:local -- --lan` to check the LAN URL. Anyone who can
+reach the preview can read the indexed books without signing in. Stop it
+with Ctrl+C when finished.
 
 - The preview generates `dist/local/data/books.json` and covers from the local
   files. It ignores `PAGES_BASE` and `R2_PUBLIC_BASE`.
@@ -39,10 +47,17 @@ PDF pages. **翻页** switches to paged navigation.
 Phones stay single-page. On larger screens use **阅读设置 → 翻页布局** to
 choose **自动**, **单页** or **双页**. Automatic mode fits two 3∶4 pages when
 the viewport is at least 768 by 500 CSS pixels. Browser zoom and resizing
-recalculate the layout. Tap the center of the
-screen or press M to reveal the toolbar. The reader remembers the mode in
-local storage. Tap either side, swipe horizontally or use the left/right
-arrow keys to navigate. The EPUB width control adjusts the reading column.
+recalculate the layout. The reader remembers the mode in local storage.
+
+- In **滚动**, drag to scroll freely. Diagonal and horizontal swipes never
+  turn pages. Touch moving text to stop it. Once the text is still, tap the
+  middle 46% of the screen to toggle the toolbar or tap either side to navigate.
+- In **翻页**, tap the center strip (72 CSS pixels wide) to toggle the toolbar.
+  Tap anywhere to its left or right, including the margins, or swipe horizontally
+  to turn a page. Page turns keep the toolbar hidden if it was hidden.
+- In either mode, M toggles the toolbar and the left/right arrow keys navigate.
+
+The EPUB width control adjusts the reading column.
 PDFs retain their aspect ratios and only nearby pages allocate canvases.
 
 Open **目录** in the toolbar or press T from any chapter. The menu reads

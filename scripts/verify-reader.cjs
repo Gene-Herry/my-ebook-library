@@ -62,8 +62,8 @@ sys.stdout.buffer.write(doc.tobytes())
 `]);
 }
 
-async function fixture(browser, format, kind, width, data) {
-  const page = await browser.newPage({ viewport:{width,height:760} });
+async function openFixture(browser, format, width, data, mobile = false) {
+  const page = await browser.newPage({ viewport:{width,height:760}, isMobile:mobile, hasTouch:mobile });
   page.setDefaultTimeout(9000);
   const errors = [];
   page.on('pageerror', e => errors.push(e.name));
@@ -75,10 +75,126 @@ async function fixture(browser, format, kind, width, data) {
     });
     return route.continue();
   });
+  const meta = {id:'fixture',title:'Reader fixture',url:'./fixture.'+format,format};
+  await page.goto(base+'/reader.html#'+encodeURIComponent(JSON.stringify(meta)));
+  await page.waitForSelector('#reader-toc:enabled');
+  return {page, errors};
+}
+
+async function mobileGestures(browser, format, data) {
+  const {page, errors} = await openFixture(browser, format, 390, data, true);
   try {
-    const meta = {id:'fixture',title:'Reader fixture',url:'./fixture.'+format,format};
-    await page.goto(base+'/reader.html#'+encodeURIComponent(JSON.stringify(meta)));
-    await page.waitForSelector('#reader-toc:enabled');
+    const session = await page.context().newCDPSession(page);
+    const touch = (type, x, y) => session.send('Input.dispatchTouchEvent', {
+      type, touchPoints:type === 'touchEnd' ? [] : [{x, y}],
+    });
+    async function drag(x, y, dx, dy) {
+      await touch('touchStart', x, y);
+      for (let i=1; i<=8; i++) {
+        await page.waitForTimeout(12);
+        await touch('touchMove', x+dx*i/8, y+dy*i/8);
+      }
+      // Stop the finger before lifting so the expected distance excludes inertia.
+      await page.waitForTimeout(110);
+      await touch('touchEnd');
+    }
+    const tap = (x, y=380) => page.touchscreen.tap(x,y);
+    const hidden = () => page.evaluate(()=>dom.shell.classList.contains('chrome-hidden'));
+    const scroller = page.locator(format === 'epub' ? '.epub-container' : '#viewer');
+    const top = () => scroller.evaluate(node=>node.scrollTop);
+    await page.evaluate(()=>hideChrome());
+    await scroller.evaluate(node=>{node.scrollTop=650;});
+    await page.waitForTimeout(300);
+    // In an EPUB the iframe moves with the finger. A 400px vertical drag can
+    // look almost horizontal if measured in the iframe's local coordinates.
+    for (const sign of [1,-1]) {
+      const before = await top();
+      await drag(195, 380+sign*200, sign*60, -sign*400);
+      await page.waitForTimeout(550);
+      const distance = (await top())-before;
+      assert.ok(Math.abs(distance-sign*400)<50, format+' diagonal scroll moved '+distance+'px');
+      assert.ok(await hidden(), 'Vertical drag revealed the toolbar');
+    }
+    const before = await top();
+    await drag(310,380,-230,0);
+    await page.waitForTimeout(550);
+    assert.equal(await top(), before, 'Horizontal swipe turned a page in scroll mode');
+    assert.ok(await hidden());
+
+    // Tap the left edge while text is moving. It must not request a previous page.
+    await scroller.evaluate(node=>node.scrollBy({top:550,behavior:'smooth'}));
+    await page.waitForFunction(start=>(pdfDoc ? dom.viewer : rendition.manager.container).scrollTop>start+10,before);
+    await tap(65);
+    await page.waitForTimeout(600);
+    assert.ok(await top()>=before, 'Touch during motion reversed scrolling');
+    assert.ok(await hidden(), 'Touch during motion revealed the toolbar');
+    const stopped = await top();
+    await tap(125); // Still in the wider center zone in scroll mode.
+    assert.equal(await hidden(), false);
+    assert.equal(await top(), stopped);
+    await tap(195);
+    assert.ok(await hidden());
+    await tap(65);
+    await page.waitForTimeout(600);
+    assert.ok(await top()<stopped, 'A deliberate edge tap should still navigate');
+
+    // At the bottom of a PDF, Chromium may still be flinging for hundreds of
+    // milliseconds after the last pixel moved. Replay that gap deterministically.
+    if (format === 'pdf') {
+      await page.evaluate(()=>hideChrome());
+      await scroller.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+      await page.waitForTimeout(300);
+      const bottom = await top();
+      await scroller.dispatchEvent('scroll');
+      await page.waitForTimeout(170);
+      await tap(65);
+      await scroller.dispatchEvent('scrollend');
+      assert.equal(await top(), bottom, 'Edge touch before scrollend jumped to another PDF page');
+      assert.ok(await hidden());
+    }
+
+    await scroller.evaluate(node=>{node.scrollTop=0;});
+    await page.evaluate(()=>switchMode('paged'));
+    await page.waitForSelector('[data-mode="paged"][aria-pressed="true"]:enabled');
+    await page.evaluate(()=>hideChrome());
+    const atPage = number => page.waitForFunction(n=>{
+      const pos = pdfDoc ? pdfPageNum : rendition.currentLocation()?.start?.displayed?.page;
+      return pos === n;
+    }, number);
+    await atPage(1);
+    // The menu is a 72 CSS pixel strip centered on the screen, even when
+    // the EPUB column is narrower or the iframe is offset on a later page.
+    await tap(195+39);
+    assert.ok(await hidden(), 'Right tap near the center should turn without showing the toolbar');
+    await atPage(2);
+    await tap(195-33);
+    assert.equal(await hidden(), false, 'Center tap did not reveal the toolbar');
+    await tap(195+33);
+    assert.ok(await hidden());
+    await atPage(2);
+    await tap(195-39);
+    await atPage(1);
+    assert.ok(await hidden());
+    await tap(384); // Outside the default EPUB reading column.
+    await atPage(2);
+    await tap(6);
+    await atPage(1);
+    await drag(310,380,-230,0);
+    await atPage(2);
+    assert.ok(await hidden(), 'Paged swipe revealed the toolbar');
+    await drag(80,380,230,0);
+    await atPage(1);
+    await tap(195,45);
+    assert.equal(await hidden(), false, 'Touch near the top toggled the toolbar twice');
+    await session.detach();
+    assert.deepEqual(errors, []);
+    console.log(format, 'mobile scroll, stop, center menu, side taps and paged swipes OK');
+  } finally { await page.close(); }
+}
+
+async function fixture(browser, format, kind, width, data) {
+  const {page, errors} = await openFixture(browser, format, width, data);
+  try {
     assert.equal(await page.evaluate(() => $('reader-topbar').scrollWidth > innerWidth), false);
     await page.evaluate(() => hideChrome());
     await page.keyboard.press('t');
@@ -201,6 +317,8 @@ async function fixture(browser, format, kind, width, data) {
   verifyIds();
   const browser = await chromium.launch({ executablePath:process.env.CHROME_BIN });
   try {
+    await mobileGestures(browser,'epub',await makeEpub('native'));
+    await mobileGestures(browser,'pdf',makePdf());
     for (const kind of ['body','native','empty']) await fixture(browser,'epub',kind,kind==='body'?320:1024,await makeEpub(kind));
     await fixture(browser,'pdf','links',375,makePdf());
   } finally { await browser.close(); }
